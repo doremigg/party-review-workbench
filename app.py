@@ -1,0 +1,564 @@
+# -*- coding: utf-8 -*-
+"""党委组织员核查工作台 —— Flask 应用（界面重做版）。"""
+import os
+import csv
+import io
+import datetime
+from urllib.parse import urlencode, quote
+
+from flask import (Flask, render_template, request, redirect, url_for,
+                   flash, Response)
+
+from db import init_db, get_conn, UPLOAD_DIR, now_str
+import parser as docx_parser
+import checker
+import emailer
+import viewmodel as vm
+
+app = Flask(__name__)
+app.secret_key = 'party-review-local'
+app.config['MAX_CONTENT_LENGTH'] = 80 * 1024 * 1024
+
+DEFAULT_YEAR = datetime.date.today().year
+
+init_db()
+
+
+# ---------- 通用工具 ----------
+def current_year():
+    y = request.args.get('year', type=int)
+    return y or DEFAULT_YEAR
+
+
+def year_url(delta):
+    args = dict(request.args)
+    args['year'] = current_year() + delta
+    return request.path + '?' + urlencode(args)
+
+
+@app.context_processor
+def inject_globals():
+    year = current_year()
+    conn = get_conn()
+    alerts = conn.execute(
+        "SELECT COUNT(*) c FROM alerts WHERE year=? AND resolved=0", (year,)).fetchone()['c']
+    conn.close()
+    return dict(year=year, nav_alerts=alerts, smtp_ready=emailer.smtp_ready(),
+                today=datetime.date.today().isoformat(), year_url=year_url)
+
+
+app.jinja_env.globals['status_class'] = vm.status_class
+
+
+def _redirect_back(default_endpoint='overview', **kw):
+    ref = request.form.get('next') or request.args.get('next')
+    if ref and ref.startswith('/'):
+        return redirect(ref)
+    return redirect(url_for(default_endpoint, **kw))
+
+
+# ---------- 概览 ----------
+@app.route('/')
+def overview():
+    year = current_year()
+    conn = get_conn()
+    rules = conn.execute(
+        "SELECT * FROM check_rules WHERE enabled=1 ORDER BY sort").fetchall()
+    conn.close()
+    return render_template(
+        'overview.html',
+        kpi=vm.kpis(year),
+        rows=vm.branches_overview(year),
+        heat=vm.month_heatmap(year),
+        todo=vm.month_todo(year),
+        rules=rules,
+    )
+
+
+@app.route('/recompute')
+def recompute():
+    year = current_year()
+    res = checker.compute_all(year)
+    flash(f'已重新核查 {len(res)} 个已提交手册的支部（{year} 年度）', 'success')
+    return redirect(url_for('overview', year=year))
+
+
+# ---------- 支部 ----------
+@app.route('/branches')
+def branches():
+    year = current_year()
+    return render_template('branches.html', rows=vm.branches_overview(year))
+
+
+@app.route('/branches/new', methods=['POST'])
+def branch_new():
+    year = current_year()
+    conn = get_conn()
+    mx = conn.execute("SELECT COALESCE(MAX(sort),0) m FROM branches").fetchone()['m']
+    conn.execute(
+        "INSERT INTO branches(name, code, secretary_name, secretary_email, has_group, sort) "
+        "VALUES(?,?,?,?,?,?)",
+        (request.form.get('name', '').strip(), request.form.get('code', '').strip(),
+         request.form.get('secretary_name', '').strip(),
+         request.form.get('secretary_email', '').strip(),
+         1 if request.form.get('has_group') else 0, mx + 1))
+    conn.commit()
+    conn.close()
+    flash('已新增支部', 'success')
+    return redirect(url_for('branches', year=year))
+
+
+@app.route('/branches/<int:branch_id>/edit', methods=['GET', 'POST'])
+def branch_edit(branch_id):
+    year = current_year()
+    conn = get_conn()
+    if request.method == 'POST':
+        conn.execute(
+            "UPDATE branches SET name=?, code=?, secretary_name=?, secretary_email=?, has_group=? "
+            "WHERE id=?",
+            (request.form.get('name', '').strip(), request.form.get('code', '').strip(),
+             request.form.get('secretary_name', '').strip(),
+             request.form.get('secretary_email', '').strip(),
+             1 if request.form.get('has_group') else 0, branch_id))
+        conn.commit()
+        conn.close()
+        checker.compute_branch(branch_id, year)
+        flash('支部信息已保存', 'success')
+        return redirect(url_for('branch_detail', branch_id=branch_id, year=year))
+    branch = conn.execute("SELECT * FROM branches WHERE id=?", (branch_id,)).fetchone()
+    conn.close()
+    if branch is None:
+        flash('支部不存在', 'error')
+        return redirect(url_for('branches', year=year))
+    return render_template('branch_edit.html', branch=branch, is_new=False)
+
+
+@app.route('/branches/<int:branch_id>/delete', methods=['POST'])
+def branch_delete(branch_id):
+    year = current_year()
+    conn = get_conn()
+    for t in ('activities', 'self_checks', 'alerts', 'manual_files', 'emails'):
+        conn.execute(f"DELETE FROM {t} WHERE branch_id=?", (branch_id,))
+    conn.execute("DELETE FROM branches WHERE id=?", (branch_id,))
+    conn.commit()
+    conn.close()
+    flash('支部已删除', 'success')
+    return redirect(url_for('branches', year=year))
+
+
+@app.route('/branch/<int:branch_id>')
+def branch_detail(branch_id):
+    year = current_year()
+    tab = request.args.get('tab', 'checks')
+    conn = get_conn()
+    branch = conn.execute("SELECT * FROM branches WHERE id=?", (branch_id,)).fetchone()
+    if branch is None:
+        conn.close()
+        flash('支部不存在', 'error')
+        return redirect(url_for('branches', year=year))
+    files = conn.execute(
+        "SELECT * FROM manual_files WHERE branch_id=? AND year=? ORDER BY id DESC",
+        (branch_id, year)).fetchall()
+    emails = conn.execute(
+        "SELECT * FROM emails WHERE branch_id=? AND year=? ORDER BY id DESC LIMIT 30",
+        (branch_id, year)).fetchall()
+    stats = conn.execute(
+        "SELECT COUNT(*) total, "
+        "COALESCE(SUM(CASE WHEN status='达标' THEN 1 ELSE 0 END),0) passed, "
+        "COALESCE(SUM(CASE WHEN status='逾期' THEN 1 ELSE 0 END),0) overdue, "
+        "COALESCE(SUM(CASE WHEN status='进行中' THEN 1 ELSE 0 END),0) ongoing "
+        "FROM self_checks WHERE branch_id=? AND year=?", (branch_id, year)).fetchone()
+    act_count = conn.execute(
+        "SELECT COUNT(*) c FROM activities WHERE branch_id=? AND year=?",
+        (branch_id, year)).fetchone()['c']
+    members = conn.execute(
+        "SELECT MAX(member_count) m FROM manual_files WHERE branch_id=? AND year=?",
+        (branch_id, year)).fetchone()['m']
+    alerts = conn.execute(
+        "SELECT COUNT(*) c FROM alerts WHERE branch_id=? AND year=? AND resolved=0",
+        (branch_id, year)).fetchone()['c']
+    conn.close()
+
+    total = stats['total'] or 0
+    return render_template(
+        'branch.html', branch=branch, tab=tab, files=files, emails=emails,
+        grid=vm.build_grid(branch_id, year), tasks=vm.task_rows(branch_id, year),
+        overdue=vm.overdue_list(branch_id, year),
+        groups=vm.activities_grouped(branch_id, year),
+        stats=dict(total=total, passed=stats['passed'], overdue=stats['overdue'],
+                   ongoing=stats['ongoing'],
+                   rate=round(stats['passed'] / total * 100) if total else None,
+                   acts=act_count, alerts=alerts, members=members))
+
+
+@app.route('/branch/<int:branch_id>/recompute')
+def branch_recompute(branch_id):
+    year = current_year()
+    s = checker.compute_branch(branch_id, year)
+    flash(f'已重新核查：达标 {s["passed"]}/{s["total"]}，逾期 {s["overdue"]}', 'success')
+    return redirect(url_for('branch_detail', branch_id=branch_id, year=year))
+
+
+@app.route('/branch/<int:branch_id>/export.csv')
+def branch_export(branch_id):
+    year = current_year()
+    conn = get_conn()
+    branch = conn.execute("SELECT * FROM branches WHERE id=?", (branch_id,)).fetchone()
+    rows = conn.execute(
+        "SELECT * FROM self_checks WHERE branch_id=? AND year=? ORDER BY id",
+        (branch_id, year)).fetchall()
+    names = {r['key']: r['name'] for r in conn.execute("SELECT * FROM check_rules").fetchall()}
+    for t in conn.execute("SELECT * FROM task_items").fetchall():
+        names[f"task_{t['id']}"] = t['title']
+    conn.close()
+
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(['支部', '年度', '检查项', '周期', '状态', '完成次数', '说明'])
+    for r in rows:
+        w.writerow([branch['name'], year, names.get(r['rule_key'], r['rule_key']),
+                    r['period_label'], r['status'], r['count'], r['evidence']])
+    data = '\ufeff' + buf.getvalue()
+    fn = f"{branch['name']}_{year}_自查表.csv"
+    return Response(data, mimetype='text/csv; charset=utf-8',
+                    headers={'Content-Disposition': f"attachment; filename*=UTF-8''{quote(fn)}"})
+
+
+@app.route('/export/overview.csv')
+def overview_export():
+    year = current_year()
+    rows = vm.branches_overview(year)
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(['支部', '书记', '邮箱', '提交文件数', '最近提交', '核查项', '达标', '逾期',
+                '进行中', '达标率%', '未处理告警'])
+    for r in rows:
+        b = r['branch']
+        w.writerow([b['name'], b['secretary_name'] or '', b['secretary_email'] or '',
+                    r['files'], r['last_at'] or '', r['total'], r['passed'], r['overdue'],
+                    r['ongoing'], r['rate'] if r['rate'] is not None else '',
+                    r['alerts']])
+    data = '\ufeff' + buf.getvalue()
+    fn = f'{year}年度支部核查总览.csv'
+    return Response(data, mimetype='text/csv; charset=utf-8',
+                    headers={'Content-Disposition': f"attachment; filename*=UTF-8''{quote(fn)}"})
+
+
+# ---------- 党委要点与任务 ----------
+@app.route('/points')
+def points():
+    year = current_year()
+    conn = get_conn()
+    wps = conn.execute(
+        "SELECT * FROM work_points WHERE year=? ORDER BY id DESC", (year,)).fetchall()
+    tasks = conn.execute(
+        "SELECT * FROM task_items WHERE year=? ORDER BY COALESCE(due_date,'9999'), id DESC",
+        (year,)).fetchall()
+    conn.close()
+    return render_template('points.html', wps=wps, tasks=tasks)
+
+
+@app.route('/points/add', methods=['POST'])
+def points_add():
+    year = current_year()
+    kind = request.form.get('kind', 'task')
+    conn = get_conn()
+    if kind == 'work_point':
+        conn.execute(
+            "INSERT INTO work_points(year, title, content, created_at) VALUES(?,?,?,?)",
+            (year, request.form.get('title', '').strip(),
+             request.form.get('content', '').strip(), now_str()))
+    else:
+        conn.execute(
+            "INSERT INTO task_items(year, title, requirement, due_date, scope, action_type, "
+            "keyword, suggestion, created_at) VALUES(?,?,?,?,?,?,?,?,?)",
+            (year, request.form.get('title', '').strip(),
+             request.form.get('requirement', '').strip(),
+             request.form.get('due_date', ''), 'all',
+             request.form.get('action_type', ''), request.form.get('keyword', '').strip(),
+             request.form.get('suggestion', '').strip(), now_str()))
+    conn.commit()
+    conn.close()
+    checker.compute_all(year)
+    flash('已保存，并已同步刷新各支部核查结果', 'success')
+    return redirect(url_for('points', year=year))
+
+
+@app.route('/points/edit/<kind>/<int:pid>', methods=['GET', 'POST'])
+def points_edit(kind, pid):
+    year = current_year()
+    table = 'work_points' if kind == 'work_point' else 'task_items'
+    conn = get_conn()
+    if request.method == 'POST':
+        if kind == 'work_point':
+            conn.execute("UPDATE work_points SET title=?, content=? WHERE id=?",
+                         (request.form.get('title', '').strip(),
+                          request.form.get('content', '').strip(), pid))
+        else:
+            conn.execute(
+                "UPDATE task_items SET title=?, requirement=?, due_date=?, action_type=?, "
+                "keyword=?, suggestion=? WHERE id=?",
+                (request.form.get('title', '').strip(),
+                 request.form.get('requirement', '').strip(),
+                 request.form.get('due_date', ''), request.form.get('action_type', ''),
+                 request.form.get('keyword', '').strip(),
+                 request.form.get('suggestion', '').strip(), pid))
+        conn.commit()
+        conn.close()
+        checker.compute_all(year)
+        flash('已修改，并已同步刷新核查结果', 'success')
+        return redirect(url_for('points', year=year))
+    item = conn.execute(f"SELECT * FROM {table} WHERE id=?", (pid,)).fetchone()
+    conn.close()
+    return render_template('points_edit.html', kind=kind, item=item)
+
+
+@app.route('/points/delete/<kind>/<int:pid>', methods=['POST'])
+def points_delete(kind, pid):
+    year = current_year()
+    table = 'work_points' if kind == 'work_point' else 'task_items'
+    conn = get_conn()
+    conn.execute(f"DELETE FROM {table} WHERE id=?", (pid,))
+    conn.commit()
+    conn.close()
+    checker.compute_all(year)
+    flash('已删除，并已同步刷新核查结果', 'success')
+    return redirect(url_for('points', year=year))
+
+
+# ---------- 手册挂接 ----------
+@app.route('/attach')
+def attach():
+    year = current_year()
+    conn = get_conn()
+    branches = conn.execute(
+        "SELECT * FROM branches ORDER BY COALESCE(sort,999), id").fetchall()
+    files = conn.execute(
+        "SELECT f.*, b.name branch_name FROM manual_files f JOIN branches b ON b.id=f.branch_id "
+        "WHERE f.year=? ORDER BY f.id DESC", (year,)).fetchall()
+    conn.close()
+    return render_template('attach.html', branches=branches, files=files,
+                           preselect=request.args.get('branch_id', type=int))
+
+
+@app.route('/attach/upload', methods=['POST'])
+def attach_upload():
+    year = request.form.get('year', type=int) or DEFAULT_YEAR
+    branch_id = request.form.get('branch_id', type=int)
+    path = (request.form.get('file_path') or '').strip()
+    file = request.files.get('file')
+
+    if branch_id is None:
+        flash('请先选择支部', 'error')
+        return redirect(url_for('attach', year=year))
+
+    if file and file.filename:
+        fname = os.path.basename(file.filename)
+        safe = f"{branch_id}_{datetime.datetime.now().strftime('%Y%m%d%H%M%S')}_{fname}"
+        save_to = os.path.join(UPLOAD_DIR, safe)
+        file.save(save_to)
+        src = save_to
+    elif path and os.path.exists(path):
+        src = path
+        fname = os.path.basename(path)
+    else:
+        flash('请上传 .docx 文件，或填写有效的本机文件路径', 'error')
+        return redirect(url_for('attach', year=year))
+
+    if not fname.lower().endswith('.docx'):
+        flash('目前只支持 Word(.docx) 格式的大红本', 'error')
+        return redirect(url_for('attach', year=year))
+
+    conn = get_conn()
+    try:
+        res = docx_parser.parse_docx(src, year_default=year)
+        conn.execute("DELETE FROM activities WHERE branch_id=? AND year=?", (branch_id, year))
+        for a in res['activities']:
+            conn.execute(
+                "INSERT INTO activities(branch_id, year, file_id, type, act_date, act_year, act_month, "
+                "place, host, recorder, should_num, actual_num, topic, speaker, attendees, leave_note, body) "
+                "VALUES(:branch_id,:year,:file_id,:type,:act_date,:act_year,:act_month,:place,:host,:recorder,"
+                ":should_num,:actual_num,:topic,:speaker,:attendees,:leave_note,:body)",
+                dict(a, branch_id=branch_id, year=year, file_id=None))
+        n_acts = len(res['activities'])
+        n_mem = len(res['members'])
+        conn.execute(
+            "INSERT INTO manual_files(branch_id, year, file_path, file_name, uploaded_at, "
+            "parse_status, parse_detail, member_count) VALUES(?,?,?,?,?,?,?,?)",
+            (branch_id, year, src, fname, now_str(), 'ok',
+             f'解析成功：活动 {n_acts} 条、党员 {n_mem} 名', n_mem))
+        conn.commit()
+        conn.close()
+        s = checker.compute_branch(branch_id, year)
+        flash(f'《{fname}》挂接成功：解析出活动 {n_acts} 条、党员 {n_mem} 名；'
+              f'核查 {s["total"]} 项，达标 {s["passed"]}，逾期 {s["overdue"]}', 'success')
+    except Exception as e:
+        conn.execute(
+            "INSERT INTO manual_files(branch_id, year, file_path, file_name, uploaded_at, "
+            "parse_status, parse_detail) VALUES(?,?,?,?,?,?,?)",
+            (branch_id, year, src, fname, now_str(), 'error', str(e)))
+        conn.commit()
+        conn.close()
+        flash(f'解析失败：{e}', 'error')
+
+    return _redirect_back('branch_detail', branch_id=branch_id, year=year)
+
+
+@app.route('/attach/delete/<int:fid>', methods=['POST'])
+def attach_delete(fid):
+    year = current_year()
+    conn = get_conn()
+    f = conn.execute("SELECT * FROM manual_files WHERE id=?", (fid,)).fetchone()
+    if f:
+        conn.execute("DELETE FROM manual_files WHERE id=?", (fid,))
+        left = conn.execute(
+            "SELECT COUNT(*) c FROM manual_files WHERE branch_id=? AND year=?",
+            (f['branch_id'], f['year'])).fetchone()['c']
+        conn.commit()
+        conn.close()
+        if left == 0:
+            conn2 = get_conn()
+            checker.clear_branch(conn2, f['branch_id'], f['year'])
+            conn2.commit()
+            conn2.close()
+        else:
+            checker.compute_branch(f['branch_id'], f['year'])
+        flash(f'已移除《{f["file_name"]}》', 'success')
+        return redirect(url_for('branch_detail', branch_id=f['branch_id'], year=year, tab='files'))
+    conn.close()
+    flash('文件不存在', 'error')
+    return redirect(url_for('attach', year=year))
+
+
+# ---------- 告警 ----------
+@app.route('/alerts')
+def alerts():
+    year = current_year()
+    conn = get_conn()
+    rows = conn.execute(
+        "SELECT a.*, b.name branch_name, b.secretary_name, b.secretary_email "
+        "FROM alerts a JOIN branches b ON b.id=a.branch_id WHERE a.year=? AND a.resolved=0 "
+        "ORDER BY b.sort, b.id, a.id", (year,)).fetchall()
+    conn.close()
+    groups, order = {}, []
+    for r in rows:
+        if r['branch_id'] not in groups:
+            groups[r['branch_id']] = dict(branch_name=r['branch_name'],
+                                          secretary=r['secretary_name'],
+                                          email=r['secretary_email'], items=[])
+            order.append(r['branch_id'])
+        groups[r['branch_id']]['items'].append(dict(r))
+    return render_template('alerts.html', groups=[groups[i] for i in order])
+
+
+@app.route('/alerts/resolve/<int:aid>', methods=['POST'])
+def alert_resolve(aid):
+    year = current_year()
+    conn = get_conn()
+    conn.execute("UPDATE alerts SET resolved=1 WHERE id=?", (aid,))
+    conn.commit()
+    conn.close()
+    flash('已标记为处理', 'success')
+    return _redirect_back('alerts', year=year)
+
+
+@app.route('/alerts/resolve_branch/<int:bid>', methods=['POST'])
+def alert_resolve_branch(bid):
+    year = current_year()
+    conn = get_conn()
+    conn.execute("UPDATE alerts SET resolved=1 WHERE branch_id=? AND year=?", (bid, year))
+    conn.commit()
+    conn.close()
+    flash('该支部告警已全部标记为处理', 'success')
+    return _redirect_back('alerts', year=year)
+
+
+# ---------- 邮件 ----------
+@app.route('/email/<int:branch_id>')
+def email_preview(branch_id):
+    year = current_year()
+    draft = emailer.build_branch_email(branch_id, year)
+    conn = get_conn()
+    history = conn.execute(
+        "SELECT * FROM emails WHERE branch_id=? AND year=? ORDER BY id DESC LIMIT 10",
+        (branch_id, year)).fetchall()
+    conn.close()
+    return render_template('email.html', branch_id=branch_id, draft=draft, history=history)
+
+
+@app.route('/email/send', methods=['POST'])
+def email_send():
+    year = current_year()
+    branch_id = request.form.get('branch_id', type=int)
+    to = (request.form.get('to_email') or '').strip()
+    subject = request.form.get('subject') or ''
+    body = request.form.get('body') or ''
+
+    sent, msg = emailer.send_mail(to, subject, body)
+    emailer.save_email_record(branch_id, year, to, subject, body, sent)
+    flash(msg, 'success' if sent else 'info')
+    return redirect(url_for('email_preview', branch_id=branch_id, year=year))
+
+
+# ---------- 系统设置 ----------
+@app.route('/settings', methods=['GET', 'POST'])
+def settings():
+    year = current_year()
+    if request.method == 'POST':
+        if request.form.get('form') == 'smtp':
+            cfg = {
+                'host': request.form.get('host', '').strip(),
+                'port': int(request.form.get('port') or 465),
+                'user': request.form.get('user', '').strip(),
+                'password': request.form.get('password', '').strip(),
+                'from': request.form.get('from', '').strip(),
+                'ssl': bool(request.form.get('ssl')),
+            }
+            if not cfg['password']:
+                old = emailer.load_smtp_config()
+                cfg['password'] = old.get('password', '')
+            emailer.save_smtp_config(cfg)
+            flash('邮件服务器配置已保存', 'success')
+        elif request.form.get('form') == 'rules':
+            conn = get_conn()
+            for r in conn.execute("SELECT * FROM check_rules").fetchall():
+                enabled = 1 if request.form.get(f'enabled_{r["id"]}') else 0
+                try:
+                    mc = max(1, int(request.form.get(f'min_{r["id"]}', r['min_count'])))
+                except ValueError:
+                    mc = r['min_count']
+                conn.execute("UPDATE check_rules SET enabled=?, min_count=? WHERE id=?",
+                             (enabled, mc, r['id']))
+            conn.commit()
+            conn.close()
+            checker.compute_all(year)
+            flash('核查规则已更新，并已按新规则重算', 'success')
+        return redirect(url_for('settings', year=year))
+
+    conn = get_conn()
+    rules = conn.execute("SELECT * FROM check_rules ORDER BY sort").fetchall()
+    conn.close()
+    cfg = emailer.load_smtp_config()
+    return render_template('settings.html', rules=rules, cfg=cfg)
+
+
+@app.route('/settings/remove_demo', methods=['POST'])
+def remove_demo():
+    year = current_year()
+    conn = get_conn()
+    rows = conn.execute("SELECT id FROM branches WHERE code='SAMPLE'").fetchall()
+    for r in rows:
+        for t in ('activities', 'self_checks', 'alerts', 'manual_files', 'emails'):
+            conn.execute(f"DELETE FROM {t} WHERE branch_id=?", (r['id'],))
+        conn.execute("DELETE FROM branches WHERE id=?", (r['id'],))
+    conn.commit()
+    conn.close()
+    flash('已删除“样例演示”支部' if rows else '没有找到样例演示支部', 'success' if rows else 'info')
+    return redirect(url_for('settings', year=year))
+
+
+if __name__ == '__main__':
+    # 默认只在本机（127.0.0.1）可访问，避免 Windows 防火墙弹窗；需要局域网共享时设环境变量 HOST=0.0.0.0
+    host = os.environ.get('HOST', '127.0.0.1')
+    port = int(os.environ.get('PORT', '5050'))
+    app.run(host=host, port=port, debug=False)

@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+
+{% block page_title %}系统设置<span class="sub">邮件服务器与核查规则</span>{% endblock %}
+
+{% block content %}
+<div class="card" style="max-width:860px">
+  <div class="card-head">
+    <h2>{{ icon('mail', 17) }} 邮件服务器（SMTP）</h2>
+    <span class="hint">配置好之后，提醒邮件才能真正发出去</span>
+  </div>
+  <div class="card-body">
+    <form method="post">
+      <input type="hidden" name="form" value="smtp">
+      <div class="form-grid">
+        <div class="field">
+          <label>服务器地址</label>
+          <input type="text" name="host" value="{{ cfg.get('host', '') }}" placeholder="如：smtp.tju.edu.cn">
+        </div>
+        <div class="field">
+          <label>端口</label>
+          <input type="number" name="port" value="{{ cfg.get('port', 465) }}">
+          <div class="tip">一般 465（SSL）或 587（STARTTLS）</div>
+        </div>
+      </div>
+      <div class="form-grid">
+        <div class="field">
+          <label>发件邮箱账号</label>
+          <input type="text" name="user" value="{{ cfg.get('user', '') }}" placeholder="组织员邮箱@tju.edu.cn">
+        </div>
+        <div class="field">
+          <label>密码 / 授权码</label>
+          <input type="password" name="password" placeholder="{{ '已配置，留空则不修改' if cfg.get('password') else '邮箱密码或客户端授权码' }}">
+        </div>
+      </div>
+      <div class="form-grid">
+        <div class="field">
+          <label>显示的发件人（可空）</label>
+          <input type="text" name="from" value="{{ cfg.get('from', '') }}" placeholder="如：化工学院党委组织员 <xxx@tju.edu.cn>">
+        </div>
+        <div class="field">
+          <label>加密方式</label>
+          <div class="check-line" style="margin-top:8px">
+            <input type="checkbox" name="ssl" id="ssl" {{ 'checked' if cfg.get('ssl', True) }}>
+            <label for="ssl" style="font-weight:400;margin:0">使用 SSL（端口 465 时勾选）</label>
+          </div>
+        </div>
+      </div>
+      <button class="btn primary" type="submit">{{ icon('check', 15) }} 保存邮件配置</button>
+      <span class="muted small" style="margin-left:10px">
+        {% if smtp_ready %}当前状态：<span class="pill green">已配置</span>{% else %}当前状态：<span class="pill amber">未配置</span>{% endif %}
+      </span>
+    </form>
+  </div>
+</div>
+
+<div class="card" style="max-width:860px">
+  <div class="card-head">
+    <h2>{{ icon('list', 17) }} 核查规则</h2>
+    <span class="hint">来自大红本的频次要求；个别支部情况特殊时，可以在这里关掉某一项</span>
+  </div>
+  <div class="card-body tight">
+    <form method="post">
+      <input type="hidden" name="form" value="rules">
+      <table>
+        <thead>
+          <tr>
+            <th style="width:70px">启用</th>
+            <th style="width:180px">规定动作</th>
+            <th style="width:150px">频率</th>
+            <th style="width:110px">要求次数</th>
+            <th>说明</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in rules %}
+          <tr>
+            <td><input type="checkbox" name="enabled_{{ r.id }}" {{ 'checked' if r.enabled }} style="width:auto"></td>
+            <td><b>{{ r.name }}</b></td>
+            <td>{{ {'month':'每月','quarter':'每季度','year':'每年'}.get(r.unit, r.unit) }}</td>
+            <td><input type="number" name="min_{{ r.id }}" value="{{ r.min_count }}" min="1" max="12" style="max-width:80px"></td>
+            <td class="small muted">{{ r.note or '' }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      <div class="card-body">
+        <button class="btn primary" type="submit">{{ icon('check', 15) }} 保存并按新规则重算</button>
+        <span class="muted small" style="margin-left:10px">改完会自动重新核查所有已提交手册的支部</span>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="card" style="max-width:860px">
+  <div class="card-head"><h2>{{ icon('folder', 17) }} 数据维护</h2></div>
+  <div class="card-body">
+    <div class="notice info mb-12">
+      {{ icon('info', 16) }}
+      <div>所有数据只保存在这台电脑的 <b>data\party_review.db</b> 里，不会外传。
+        想整体清空重来（只保留 8 个教师支部），在项目目录运行 <b>py cli.py reset --yes</b>。</div>
+    </div>
+    <form method="post" action="{{ url_for('remove_demo', year=year) }}"
+          onsubmit="return confirm('确认删除“样例演示”支部及其全部数据？')">
+      <button class="btn danger" type="submit">{{ icon('trash', 15) }} 删除“样例演示”支部</button>
+      <span class="muted small" style="margin-left:10px">开始正式使用时可以把它删掉，不影响 8 个教师支部</span>
+    </form>
+  </div>
+</div>
+{% endblock %}

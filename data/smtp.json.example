@@ -1,0 +1,7 @@
+{
+  "host": "smtp.tju.edu.cn",
+  "port": 465,
+  "user": "组织员邮箱@tju.edu.cn",
+  "password": "邮箱授权码或密码",
+  "ssl": true
+}

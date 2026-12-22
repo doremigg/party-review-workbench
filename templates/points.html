@@ -1,0 +1,160 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+
+{% block page_title %}要点与任务<span class="sub">{{ year }} 年度 · 党委布置的工作，支部有没有落实要能在大红本里查得到</span>{% endblock %}
+
+{% block content %}
+<div class="card">
+  <div class="card-head">
+    <h2>{{ icon('plus', 17) }} 新增</h2>
+    <span class="hint">保存后会自动刷新所有支部的核查结果</span>
+  </div>
+  <div class="card-body">
+    <form method="post" action="{{ url_for('points_add', year=year) }}">
+      <div class="field">
+        <div class="seg">
+          <label><input type="radio" name="kind" value="task" checked onchange="switchKind(this.value)"><span>任务清单（带截止、可核查）</span></label>
+          <label><input type="radio" name="kind" value="work_point" onchange="switchKind(this.value)"><span>工作要点（文字说明）</span></label>
+        </div>
+      </div>
+
+      <div class="field">
+        <label>标题</label>
+        <input type="text" name="title" required placeholder="如：书记讲“树立和践行正确政绩观”专题党课">
+      </div>
+
+      <div id="task-fields">
+        <div class="form-grid-3">
+          <div class="field">
+            <label>截止日期</label>
+            <input type="date" name="due_date">
+            <div class="tip">过了这个日期还没在大红本里找到对应记录，就会标逾期</div>
+          </div>
+          <div class="field">
+            <label>对应动作类型</label>
+            <select name="action_type">
+              <option value="">（不限类型）</option>
+              <option>党员大会</option><option>支委会</option><option>党小组会</option>
+              <option>党课</option><option>集体学习</option><option>组织生活会</option>
+              <option>主题实践</option>
+            </select>
+            <div class="tip">手册里这类活动的记录才算落实</div>
+          </div>
+          <div class="field">
+            <label>关键词（可空）</label>
+            <input type="text" name="keyword" placeholder="如：政绩观">
+            <div class="tip">在活动主题/正文里找这个词，找不到就不算落实</div>
+          </div>
+        </div>
+        <div class="form-grid">
+          <div class="field">
+            <label>要求说明</label>
+            <input type="text" name="requirement" placeholder="如：6月底前完成，全院支部全覆盖">
+          </div>
+          <div class="field">
+            <label>建议动作（写进提醒邮件）</label>
+            <input type="text" name="suggestion" placeholder="如：请于本月底前组织并补录记录">
+          </div>
+        </div>
+      </div>
+
+      <div id="wp-fields" style="display:none">
+        <div class="field">
+          <label>要点内容</label>
+          <textarea name="content" placeholder="把党委工作要点原文或摘要粘进来"></textarea>
+        </div>
+      </div>
+
+      <button class="btn primary" type="submit">{{ icon('check', 15) }} 保存</button>
+    </form>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-head">
+    <h2>{{ icon('list', 17) }} 任务清单</h2>
+    <span class="hint">共 {{ tasks|length }} 条 · 会逐条核查各支部落实情况</span>
+  </div>
+  <div class="card-body tight table-wrap">
+    {% if tasks %}
+    <table class="table-min">
+      <thead>
+        <tr>
+          <th style="width:240px">任务</th>
+          <th style="width:200px">要求</th>
+          <th style="width:110px">截止</th>
+          <th style="width:110px">对应动作</th>
+          <th style="width:100px">关键词</th>
+          <th>建议动作（写进邮件）</th>
+          <th class="right" style="width:110px">操作</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for t in tasks %}
+        <tr>
+          <td><b>{{ t.title }}</b></td>
+          <td class="small muted">{{ t.requirement }}</td>
+          <td class="nowrap">{{ t.due_date or '—' }}</td>
+          <td>{% if t.action_type %}<span class="pill brand">{{ t.action_type }}</span>{% else %}<span class="muted">不限</span>{% endif %}</td>
+          <td class="small">{{ t.keyword or '—' }}</td>
+          <td class="small muted">{{ t.suggestion }}</td>
+          <td class="right nowrap">
+            <a class="btn sm" href="{{ url_for('points_edit', kind='task', pid=t.id, year=year) }}">{{ icon('edit', 14) }}</a>
+            <form method="post" action="{{ url_for('points_delete', kind='task', pid=t.id, year=year) }}" style="display:inline"
+                  onsubmit="return confirm('确认删除这条任务？')">
+              <button class="btn sm danger" type="submit">{{ icon('trash', 14) }}</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <div class="empty">
+      <div class="e-icon">{{ icon('list', 30) }}</div>
+      <div class="e-title">还没有任务清单</div>
+      <div class="e-sub">把党委布置的硬性任务（带截止日期）记在这里，系统会自动核查各支部有没有落实</div>
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-head">
+    <h2>{{ icon('file', 17) }} 党委工作要点</h2>
+    <span class="hint">共 {{ wps|length }} 条 · 最新一条的标题会写进提醒邮件</span>
+  </div>
+  <div class="card-body tight">
+    {% if wps %}
+      {% for w in wps %}
+      <div class="point-card">
+        <div class="flex-between">
+          <div class="pc-title">{{ w.title }}</div>
+          <div class="nowrap">
+            <a class="btn sm" href="{{ url_for('points_edit', kind='work_point', pid=w.id, year=year) }}">{{ icon('edit', 14) }} 编辑</a>
+            <form method="post" action="{{ url_for('points_delete', kind='work_point', pid=w.id, year=year) }}" style="display:inline"
+                  onsubmit="return confirm('确认删除这条要点？')">
+              <button class="btn sm danger" type="submit">{{ icon('trash', 14) }}</button>
+            </form>
+          </div>
+        </div>
+        <div class="pc-content">{{ w.content }}</div>
+      </div>
+      {% endfor %}
+    {% else %}
+      <div class="empty">
+        <div class="e-icon">{{ icon('file', 30) }}</div>
+        <div class="e-title">还没有录入工作要点</div>
+        <div class="e-sub">要点用于说明党委要求，提醒邮件里会引用</div>
+      </div>
+    {% endif %}
+  </div>
+</div>
+
+<script>
+function switchKind(v) {
+  document.getElementById('task-fields').style.display = (v === 'task') ? '' : 'none';
+  document.getElementById('wp-fields').style.display = (v === 'work_point') ? '' : 'none';
+}
+</script>
+{% endblock %}

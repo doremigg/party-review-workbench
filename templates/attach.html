@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+
+{% block page_title %}手册挂接<span class="sub">把支部书记交来的《党支部工作手册》Word 文件挂进来，自动解析并核查</span>{% endblock %}
+
+{% block content %}
+<div class="card">
+  <div class="card-head">
+    <h2>{{ icon('upload', 17) }} 挂接支部手册</h2>
+    <span class="hint">只支持 .docx；同一支部同一年度重复上传会自动替换旧结果</span>
+  </div>
+  <div class="card-body">
+    <form method="post" action="{{ url_for('attach_upload') }}" enctype="multipart/form-data" id="up-form">
+      <div class="form-grid">
+        <div class="field">
+          <label>选择支部</label>
+          <select name="branch_id" required>
+            {% for b in branches %}
+            <option value="{{ b.id }}" {{ 'selected' if preselect == b.id }}>{{ b.name }}{% if b.secretary_name %}（{{ b.secretary_name }}）{% endif %}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="field">
+          <label>年度</label>
+          <input type="number" name="year" value="{{ year }}">
+        </div>
+      </div>
+
+      <div class="dropzone" id="dz">
+        <div class="dz-icon">{{ icon('upload', 30) }}</div>
+        <div class="dz-main">把 .docx 文件拖到这里，或在下面选择文件</div>
+        <div class="dz-sub">也可以不传文件，直接填本机路径（适合文件已经在电脑上）</div>
+        <input type="file" name="file" accept=".docx" id="file-input">
+      </div>
+
+      <div class="field mt-16">
+        <label>或填写本机文件绝对路径</label>
+        <input type="text" name="file_path" placeholder="D:\党建\2026年\教师第一党支部工作手册.docx">
+        <div class="tip">上传和路径二选一，优先用上传的文件</div>
+      </div>
+
+      <button class="btn primary" type="submit">{{ icon('check', 15) }} 挂接并核查</button>
+    </form>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-head">
+    <h2>{{ icon('folder', 17) }} {{ year }} 年度已挂接文件</h2>
+    <span class="hint">共 {{ files|length }} 份</span>
+  </div>
+  <div class="card-body tight table-wrap">
+    {% if files %}
+    <table class="table-min">
+      <thead>
+        <tr>
+          <th style="width:200px">支部</th>
+          <th>文件名</th>
+          <th style="width:150px">挂接时间</th>
+          <th style="width:80px">状态</th>
+          <th style="width:200px">解析结果</th>
+          <th class="right" style="width:100px">操作</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for f in files %}
+        <tr>
+          <td><a class="row-link" href="{{ url_for('branch_detail', branch_id=f.branch_id, year=year) }}">{{ f.branch_name }}</a></td>
+          <td>{{ f.file_name }}</td>
+          <td class="small muted nowrap">{{ f.uploaded_at }}</td>
+          <td><span class="pill {{ 'green' if f.parse_status == 'ok' else 'red' }}">{{ '成功' if f.parse_status == 'ok' else '失败' }}</span></td>
+          <td class="small">{{ f.parse_detail }}</td>
+          <td class="right">
+            <form method="post" action="{{ url_for('attach_delete', fid=f.id) }}" style="display:inline"
+                  onsubmit="return confirm('确认移除这份手册？该支部本年度的解析和核查结果会一起清空。')">
+              <button class="btn sm danger" type="submit">{{ icon('trash', 14) }} 移除</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <div class="empty">
+      <div class="e-icon">{{ icon('inbox', 30) }}</div>
+      <div class="e-title">今年还没有挂接任何手册</div>
+      <div class="e-sub">在上面选支部、上传 Word 文件，系统会自动解析活动记录并逐项核查</div>
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+<script>
+const dz = document.getElementById('dz');
+const fi = document.getElementById('file-input');
+['dragenter','dragover'].forEach(e => dz.addEventListener(e, ev => { ev.preventDefault(); dz.classList.add('dragover'); }));
+['dragleave','drop'].forEach(e => dz.addEventListener(e, ev => { ev.preventDefault(); dz.classList.remove('dragover'); }));
+dz.addEventListener('drop', ev => {
+  if (ev.dataTransfer.files && ev.dataTransfer.files.length) { fi.files = ev.dataTransfer.files; }
+});
+</script>
+{% endblock %}

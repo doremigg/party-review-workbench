@@ -1,0 +1,21 @@
+# 运行数据 & 隐私数据（不入库）
+__pycache__/
+*.pyc
+*.pyo
+data/*.db
+data/uploads/
+data/smtp.json
+data/samples/
+data/docx_structure.txt
+
+# 仅本机使用的开发 / 演示脚本（依赖真实样例大红本）
+demo.py
+explore_docx.py
+standalone/test_*.py
+standalone/dist/
+
+# 系统 & 编辑器
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

@@ -1,0 +1,1610 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>党委组织员核查工作台</title>
+<style>
+/*__STYLE_CSS__*/
+/* ---------- 单文件版补充样式 ---------- */
+.guide{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px}
+.guide .g{background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:12px 14px;box-shadow:var(--shadow)}
+.guide .g .gn{display:inline-flex;width:22px;height:22px;border-radius:50%;background:var(--brand);color:#fff;font-size:12px;font-weight:700;align-items:center;justify-content:center;margin-right:6px;vertical-align:2px}
+.guide .g b{font-size:13.5px}
+.guide .g p{font-size:12.5px;color:var(--ink-3);margin:6px 0 0}
+.guide .g a{font-size:12.5px;display:inline-block;margin-top:6px}
+@media (max-width:980px){.guide{grid-template-columns:repeat(2,1fr)}}
+.empty .e-act .btn + .btn{margin-left:8px}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar" id="sidebar"></aside>
+  <div class="main">
+    <header class="topbar" id="topbar"></header>
+    <main class="content" id="view"></main>
+  </div>
+</div>
+
+<script>
+/* =====================================================================
+   党委组织员核查工作台 · 单文件版
+   - 数据保存在本机浏览器（localStorage），不联网、不需要服务器
+   - 模块：概览看板 / 支部管理 / 要点与任务 / 手册挂接(.docx解析) / 告警中心 / 系统设置
+   ===================================================================== */
+
+/* ---------- 样例数据（机关党支部样例手册解析结果，仅在点击“载入演示样例”时使用） ---------- */
+var SAMPLE_DATA = /*__SAMPLE_DATA__*/null;
+
+/* ---------- 图标 ---------- */
+var ICON_PATHS = {
+  grid: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
+  users: '<path d="M16 19v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 17.5V19"/><circle cx="10" cy="8" r="3.2"/><path d="M20 19v-1.3a3.2 3.2 0 0 0-2.4-3.1"/><path d="M15.5 5.2a3.2 3.2 0 0 1 0 5.6"/>',
+  list: '<path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/>',
+  upload: '<path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M4 17v2a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-2"/>',
+  bell: '<path d="M6 9a6 6 0 1 1 12 0c0 5 2 6 2 6H4s2-1 2-6"/><path d="M10.3 20a2 2 0 0 0 3.4 0"/>',
+  settings: '<path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h10M18 18h2"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="16" cy="18" r="2"/>',
+  mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 7 8.5 6 8.5-6"/>',
+  check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+  alert: '<path d="M12 4.5 2.8 20h18.4L12 4.5Z"/><path d="M12 10v4.5"/><circle cx="12" cy="17.2" r=".6" fill="currentColor"/>',
+  clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 1.8"/>',
+  file: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Z"/><path d="M14 3v5h5"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  trash: '<path d="M4 7h16"/><path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/><path d="M6.5 7 7.5 20h9l1-13"/>',
+  edit: '<path d="M4 20h4L19 9l-4-4L4 16v4Z"/><path d="m14.5 5.5 4 4"/>',
+  download: '<path d="M12 4v12"/><path d="m7 11 5 5 5-5"/><path d="M4 19h16"/>',
+  refresh: '<path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v5h-5"/>',
+  send: '<path d="M21 3 10.5 13.5"/><path d="M21 3 14.5 21l-4-7.5L3 9.5 21 3Z"/>',
+  folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/>',
+  calendar: '<rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
+  info: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5"/><circle cx="12" cy="8" r=".6" fill="currentColor"/>',
+  x: '<path d="M6 6l12 12M18 6 6 18"/>',
+  left: '<path d="m14 6-6 6 6 6"/>',
+  right: '<path d="m10 6 6 6-6 6"/>',
+  eye: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/>',
+  copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/>',
+  chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+  inbox: '<path d="M3 13h5l1.5 3h5L16 13h5"/><path d="M5 5h14l2 8v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-5l2-8Z"/>'
+};
+function icon(name, size) {
+  size = size || 18;
+  return '<svg width="' + size + '" height="' + size + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (ICON_PATHS[name] || '') + '</svg>';
+}
+
+/* ---------- 基础工具 ---------- */
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+    return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c];
+  });
+}
+function pad2(n) { return (n < 10 ? '0' : '') + n; }
+function todayStr() { var d = new Date(); return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); }
+function nowStr() { var d = new Date(); return todayStr() + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ':' + pad2(d.getSeconds()); }
+function $(id) { return document.getElementById(id); }
+function nextId(arr) { var m = 0; arr.forEach(function (x) { if (x.id && x.id > m) m = x.id; }); return m + 1; }
+
+/* ---------- 规则常量（与《党支部工作手册》频次要求一致） ---------- */
+var DEFAULT_RULES = [
+  { key: 'branch_committee', name: '支委会', action_type: '支委会', unit: 'month', min_count: 1, sort: 10, enabled: 1, note: '每月至少召开一次支委会' },
+  { key: 'party_member_meeting', name: '党员大会', action_type: '党员大会', unit: 'quarter', min_count: 1, sort: 20, enabled: 1, note: '每季度至少召开一次党员大会' },
+  { key: 'party_group_meeting', name: '党小组会', action_type: '党小组会', unit: 'month', min_count: 1, sort: 30, enabled: 1, note: '设党小组的支部每月一次；不设党小组自动不涉及' },
+  { key: 'party_class', name: '党课', action_type: '党课', unit: 'year', min_count: 1, sort: 40, enabled: 1, note: '每年至少一次党课（书记专题党课一般 6 月底前）' },
+  { key: 'org_life_meeting', name: '组织生活会', action_type: '组织生活会', unit: 'year', min_count: 1, sort: 50, enabled: 1, note: '每年至少一次组织生活会' },
+  { key: 'democratic_review', name: '民主评议党员', action_type: '民主评议', unit: 'year', min_count: 1, sort: 60, enabled: 1, note: '每年一次，从组织生活会记录中识别“民主评议”' },
+  { key: 'theme_day', name: '主题党日/主题实践', action_type: '主题实践', unit: 'month', min_count: 1, sort: 70, enabled: 1, note: '每月开展一次主题党日或主题实践活动' }
+];
+var RULE_ADVICE = {
+  branch_committee: '每月至少召开一次支委会，会议记录需写清时间、地点、主持人、记录人、应到实到和主要内容。',
+  party_member_meeting: '每季度至少召开一次党员大会，记录需写清议题和表决情况。',
+  party_group_meeting: '每月召开党小组会并记录。',
+  party_class: '每年至少组织一次党课；书记年度专题党课建议在 6 月底前完成。',
+  org_life_meeting: '每年至少召开一次组织生活会，记录需包含对照检查和整改措施。',
+  democratic_review: '每年开展一次民主评议党员，可与组织生活会合并进行，但记录中需体现“民主评议”内容。',
+  theme_day: '每月开展一次主题党日或主题实践活动并记录。'
+};
+var UNIT_LABEL = { month: '每月', quarter: '每季度', year: '每年', task: '党委任务' };
+var UNIT_TEXT = { month: '每月 1 次', quarter: '每季度 1 次', year: '每年 1 次' };
+var STATUS_CLASS = { '达标': 'green', '逾期': 'red', '进行中': 'amber', '未开始': 'gray', '不涉及': 'gray' };
+var ACT_TYPES = ['党员大会', '支委会', '党小组会', '党课', '集体学习', '组织生活会', '主题实践'];
+
+/* ---------- 状态：读取 / 保存 ---------- */
+var LS_KEY = 'party_review_standalone_v1';
+
+function initialState() {
+  var cn = ['一', '二', '三', '四', '五', '六', '七', '八'];
+  return {
+    v: 1,
+    branches: cn.map(function (ch, i) {
+      return { id: i + 1, name: '教师第' + ch + '支部', code: 'T' + (i < 9 ? '0' : '') + (i + 1), secretary_name: '', secretary_email: '', has_group: 0, sort: i + 1 };
+    }),
+    rules: DEFAULT_RULES.map(function (r) { return Object.assign({}, r); }),
+    work_points: [], task_items: [], manual_files: [], activities: [], emails: [],
+    resolved: [],
+    settings: { sender_name: '党委组织员', sender_email: '' }
+  };
+}
+function loadState() {
+  try {
+    var raw = localStorage.getItem(LS_KEY);
+    if (!raw) return initialState();
+    var st = JSON.parse(raw);
+    if (!st || !st.branches) return initialState();
+    var base = initialState();
+    var out = Object.assign(base, st);
+    if (!out.settings) out.settings = base.settings;
+    if (!Array.isArray(out.resolved)) out.resolved = [];
+    if (!Array.isArray(out.rules) || !out.rules.length) out.rules = base.rules;
+    return out;
+  } catch (e) { return initialState(); }
+}
+var S = loadState();
+var storageOk = true;
+function save() {
+  try { localStorage.setItem(LS_KEY, JSON.stringify(S)); storageOk = true; }
+  catch (e) { storageOk = false; }
+}
+
+/* ---------- 提示条 ---------- */
+var FLASH = [];
+function flash(msg, type) { FLASH.push({ msg: msg, type: type || 'success' }); }
+function flashHtml(list) {
+  if (!list || !list.length) return '';
+  var h = '<div class="flash-stack">';
+  list.forEach(function (f) {
+    var ic = f.type === 'success' ? 'check' : (f.type === 'error' ? 'alert' : 'info');
+    h += '<div class="flash ' + f.type + '">' + icon(ic, 16) + '<div>' + esc(f.msg) + '</div></div>';
+  });
+  return h + '</div>';
+}
+
+/* =====================================================================
+   一、DOCX 解析（浏览器内完成：解压 ZIP → 读 word/document.xml → 抽取活动表与党员表）
+   ===================================================================== */
+var WNS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+
+function readDocxXml(buf) {
+  var dv = new DataView(buf);
+  var len = buf.byteLength;
+  var eocd = -1;
+  for (var i = len - 22; i >= Math.max(0, len - 22 - 65535); i--) {
+    if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  }
+  if (eocd < 0) return Promise.reject(new Error('不是有效的 Word(.docx) 文件'));
+  var count = dv.getUint16(eocd + 10, true);
+  var p = dv.getUint32(eocd + 16, true);
+  var dec = new TextDecoder('utf-8');
+  var target = null;
+  for (var k = 0; k < count; k++) {
+    if (dv.getUint32(p, true) !== 0x02014b50) break;
+    var method = dv.getUint16(p + 10, true);
+    var compSize = dv.getUint32(p + 20, true);
+    var nameLen = dv.getUint16(p + 28, true);
+    var extraLen = dv.getUint16(p + 30, true);
+    var commentLen = dv.getUint16(p + 32, true);
+    var lho = dv.getUint32(p + 42, true);
+    var name = dec.decode(new Uint8Array(buf, p + 46, nameLen));
+    if (name === 'word/document.xml') { target = { method: method, compSize: compSize, lho: lho }; break; }
+    p += 46 + nameLen + extraLen + commentLen;
+  }
+  if (!target) return Promise.reject(new Error('Word 文件里缺少正文（word/document.xml）'));
+  var nLen = dv.getUint16(target.lho + 26, true);
+  var eLen = dv.getUint16(target.lho + 28, true);
+  var start = target.lho + 30 + nLen + eLen;
+  var comp = new Uint8Array(buf, start, target.compSize);
+  if (target.method === 0) return Promise.resolve(dec.decode(comp));
+  if (target.method !== 8) return Promise.reject(new Error('不支持的压缩格式'));
+  if (typeof DecompressionStream === 'undefined') return Promise.reject(new Error('当前浏览器版本偏旧，无法解析 Word 文件。请用 Edge / Chrome 打开本页面'));
+  var stream = new Blob([comp]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+  return new Response(stream).arrayBuffer().then(function (ab) { return dec.decode(new Uint8Array(ab)); });
+}
+
+function wAttr(el, name) { return el.getAttributeNS(WNS, name) || el.getAttribute('w:' + name) || el.getAttribute(name) || ''; }
+function wChildren(el, local) {
+  var out = [];
+  for (var n = el.firstElementChild; n; n = n.nextElementSibling) { if (n.localName === local) out.push(n); }
+  return out;
+}
+function pText(p) {
+  var ts = p.getElementsByTagNameNS(WNS, 't'); var s = '';
+  for (var i = 0; i < ts.length; i++) s += ts[i].textContent || '';
+  return s;
+}
+function tcText(tc) {
+  var ps = [];
+  for (var n = tc.firstElementChild; n; n = n.nextElementSibling) { if (n.localName === 'p') ps.push(pText(n)); }
+  return ps.join('\n');
+}
+function tableToGrid(tbl) {
+  var gridEl = wChildren(tbl, 'tblGrid')[0];
+  var cols = gridEl ? wChildren(gridEl, 'gridCol').length : 0;
+  var rows = []; var prevRow = null;
+  wChildren(tbl, 'tr').forEach(function (tr) {
+    var grid = []; var ci = 0;
+    wChildren(tr, 'tc').forEach(function (tc) {
+      var span = 1; var vmerge = null;
+      var tcPr = wChildren(tc, 'tcPr')[0];
+      if (tcPr) {
+        var gs = wChildren(tcPr, 'gridSpan')[0];
+        if (gs) { span = parseInt(wAttr(gs, 'val') || '1', 10) || 1; }
+        var vm = wChildren(tcPr, 'vMerge')[0];
+        if (vm) { vmerge = wAttr(vm, 'val') || 'continue'; }
+      }
+      var text = tcText(tc);
+      if (vmerge && vmerge !== 'restart' && prevRow) { text = prevRow[ci] != null ? prevRow[ci] : ''; }
+      for (var k = 0; k < span; k++) { grid[ci++] = text; }
+    });
+    var width = Math.max(cols, grid.length);
+    while (grid.length < width) grid.push('');
+    rows.push(grid);
+    prevRow = grid;
+  });
+  return { cols: cols, rows: rows };
+}
+
+function stripWs(s) { return String(s == null ? '' : s).replace(/\s+/g, ' ').trim(); }
+function norm(s) { return String(s == null ? '' : s).replace(/\s+/g, ''); }
+function parseChineseDate(s) {
+  var n = norm(s); var y = null, m = null, d = null, mm;
+  mm = n.match(/(20\d{2})年/); if (mm) y = parseInt(mm[1], 10);
+  mm = n.match(/(\d{1,2})月/); if (mm) m = parseInt(mm[1], 10);
+  mm = n.match(/(\d{1,2})日/); if (mm) d = parseInt(mm[1], 10);
+  return [y, m, d];
+}
+function matchType(t) {
+  var n = norm(t);
+  if (n === '支部党员大会') return '党员大会';
+  if (n === '支部委员会会议记录' || n === '支部委员会会议') return '支委会';
+  if (n === '党小组会记录' || n === '党小组会') return '党小组会';
+  if (n === '党课记录' || n === '党课') return '党课';
+  if (n === '集体学习讨论记录' || n === '集体学习讨论') return '集体学习';
+  if (n === '组织生活会' || (n.indexOf('组织生活会') >= 0 && n.indexOf('情况') >= 0 && n.length <= 12)) return '组织生活会';
+  if (n === '主题实践活动记录' || n === '主题实践活动') return '主题实践';
+  return null;
+}
+var LABELS = {};
+['时间', '地点', '主持人', '记录人', '主讲人', '主要内容', '主题内容', '参加人员', '请假人及原因', '列席人', '参加人数', '学习讨论：', '会议情况：', '应到', '实到'].forEach(function (x) { LABELS[x] = 1; });
+function isLabel(s) { return !!LABELS[norm(s)]; }
+function flatCells(rows) {
+  var flat = [];
+  rows.forEach(function (row) {
+    var prev = null;
+    row.forEach(function (c) {
+      var t = stripWs(c);
+      if (t && t !== prev) { flat.push(t); prev = t; }
+    });
+  });
+  return flat;
+}
+function getAfter(flat, label, skip) {
+  skip = skip || 1;
+  var L = norm(label);
+  for (var i = 0; i < flat.length; i++) {
+    if (norm(flat[i]) === L) {
+      var j = i + 1, cnt = 0;
+      while (j < flat.length && cnt < 6) {
+        var v = flat[j];
+        if (v && !isLabel(v)) { cnt++; if (cnt === skip) return v; }
+        j++;
+      }
+    }
+  }
+  return '';
+}
+function parseActivityTable(rows, atype, yearDefault) {
+  var flat = flatCells(rows);
+  var joined = flat.join('\n');
+  var dateRaw = getAfter(flat, '时间');
+  var d = parseChineseDate(dateRaw);
+  var y = d[0], m = d[1];
+  if (y == null) y = yearDefault;
+  var shouldNum = null, actualNum = null, mm;
+  mm = joined.match(/应到\s*(\d+)\s*人/); if (mm) shouldNum = parseInt(mm[1], 10);
+  mm = joined.match(/实到\s*(\d+)\s*人/); if (mm) actualNum = parseInt(mm[1], 10);
+  var body = '';
+  var markers = ['学习讨论：', '会议情况：', '讲课内容', '交流'];
+  for (var mi = 0; mi < markers.length; mi++) {
+    var idx = -1;
+    for (var i = 0; i < flat.length; i++) { if (norm(flat[i]).indexOf(markers[mi]) === 0) { idx = i; break; } }
+    if (idx >= 0) { body = flat.slice(idx).join('\n'); break; }
+  }
+  return {
+    type: atype, act_date: dateRaw, act_year: y, act_month: m,
+    place: getAfter(flat, '地点'), host: getAfter(flat, '主持人'), recorder: getAfter(flat, '记录人'),
+    should_num: shouldNum, actual_num: actualNum,
+    topic: getAfter(flat, '主要内容') || getAfter(flat, '主题内容'),
+    speaker: getAfter(flat, '主讲人'), attendees: getAfter(flat, '参加人员'), leave_note: getAfter(flat, '请假人及原因'),
+    body: body.slice(0, 2000)
+  };
+}
+function parseDocxBuffer(buf, yearDefault) {
+  return readDocxXml(buf).then(function (xml) {
+    var doc = new DOMParser().parseFromString(xml, 'application/xml');
+    if (doc.getElementsByTagName('parsererror').length) throw new Error('Word 文档内容无法解析');
+    var bodies = doc.getElementsByTagNameNS(WNS, 'body');
+    if (!bodies.length) throw new Error('Word 文档缺少正文内容');
+    var body = bodies[0];
+    var activities = [], members = [], currentType = null;
+    function handleBlock(el) {
+      if (el.localName === 'p') {
+        var t = pText(el).trim();
+        var tt = matchType(t);
+        if (tt) currentType = tt;
+        if (norm(t) === '党员基本情况') currentType = null;
+      } else if (el.localName === 'tbl') {
+        var g = tableToGrid(el);
+        if (g.cols === 6 && g.rows.length && norm(g.rows[0][0]) === '时间') {
+          if (currentType) {
+            var rec = parseActivityTable(g.rows, currentType, yearDefault);
+            if (rec.act_month != null || rec.act_year != null) activities.push(rec);
+          }
+        } else if (g.cols === 12) {
+          for (var r = 1; r < g.rows.length; r++) {
+            var name = stripWs(g.rows[r][1] || '');
+            if (name && !/^\d+$/.test(name) && name !== '姓名') members.push(name);
+          }
+        }
+      }
+    }
+    for (var el = body.firstElementChild; el; el = el.nextElementSibling) {
+      if (el.localName === 'sdt') {
+        var sc = wChildren(el, 'sdtContent')[0];
+        if (sc) { for (var c = sc.firstElementChild; c; c = c.nextElementSibling) handleBlock(c); }
+      } else { handleBlock(el); }
+    }
+    return { activities: activities, members: members };
+  });
+}
+
+/* =====================================================================
+   二、核查引擎（对照规定动作 + 党委任务清单 → 自查行 / 告警）
+   ===================================================================== */
+function periodCount(unit) { return ({ month: 12, quarter: 4, year: 1 })[unit] || 1; }
+function spanFor(unit) { return ({ month: 1, quarter: 3, year: 12 })[unit] || 12; }
+function periodLabel(unit, index, year) {
+  if (unit === 'month') return year + '年' + (index + 1) + '月';
+  if (unit === 'quarter') return year + '年第' + (index + 1) + '季度';
+  return year + '年';
+}
+function periodRange(unit, index, year) {
+  if (unit === 'month') {
+    var m = index + 1; var last = new Date(year, m, 0).getDate();
+    return [year + '-' + pad2(m) + '-01', year + '-' + pad2(m) + '-' + pad2(last)];
+  }
+  if (unit === 'quarter') {
+    var m0 = index * 3 + 1, m1 = m0 + 2; var last2 = new Date(year, m1, 0).getDate();
+    return [year + '-' + pad2(m0) + '-01', year + '-' + pad2(m1) + '-' + pad2(last2)];
+  }
+  return [year + '-01-01', year + '-12-31'];
+}
+function monthInPeriod(month, unit, index) {
+  if (month == null) return false;
+  if (unit === 'month') return month === index + 1;
+  if (unit === 'quarter') { var lo = index * 3 + 1, hi = index * 3 + 3; return month >= lo && month <= hi; }
+  return true;
+}
+function judgeStatus(count, minCount, unit, index, year, today) {
+  var r = periodRange(unit, index, year);
+  if (count >= minCount) return ['达标', 'green'];
+  if (today > r[1]) return ['逾期', 'red'];
+  if (today >= r[0]) return ['进行中', 'orange'];
+  return ['未开始', 'gray'];
+}
+function countPeriod(acts, unit, actionType, keyword, democratic) {
+  var counts = {};
+  var n = periodCount(unit);
+  acts.forEach(function (a) {
+    if (a.act_month == null) return;
+    var hit;
+    if (democratic) hit = a.type === '组织生活会' && ((a.topic || '').indexOf('民主评议') >= 0 || (a.body || '').indexOf('民主评议') >= 0);
+    else hit = a.type === actionType;
+    if (!hit) return;
+    if (keyword) {
+      var txt = (a.topic || '') + (a.body || '') + (a.speaker || '');
+      if (txt.indexOf(keyword) < 0) return;
+    }
+    for (var i = 0; i < n; i++) { if (monthInPeriod(a.act_month, unit, i)) counts[i] = (counts[i] || 0) + 1; }
+  });
+  return counts;
+}
+function computeBranch(branchId, year, today) {
+  today = today || todayStr();
+  var branch = null;
+  S.branches.forEach(function (b) { if (b.id === branchId) branch = b; });
+  if (!branch) return { rows: [], alerts: [] };
+  var rules = S.rules.filter(function (r) { return r.enabled; }).sort(function (a, b) { return a.sort - b.sort; });
+  var acts = S.activities.filter(function (a) { return a.branch_id === branchId && a.year === year; });
+  var rows = [], alerts = [];
+  rules.forEach(function (rule) {
+    var key = rule.key, unit = rule.unit, minCount = rule.min_count || 1;
+    if (key === 'party_group_meeting' && !branch.has_group) {
+      rows.push({ rule_key: key, name: rule.name, period_label: year + '年', status: '不涉及', count: 0, evidence: '支部未设党小组', alert_level: 'gray', unit: unit, period_index: 0 });
+      return;
+    }
+    var democratic = key === 'democratic_review';
+    var counts = countPeriod(acts, unit, rule.action_type, null, democratic);
+    var n = periodCount(unit);
+    for (var i = 0; i < n; i++) {
+      var c = counts[i] || 0;
+      var st = judgeStatus(c, minCount, unit, i, year, today);
+      var label = periodLabel(unit, i, year);
+      rows.push({ rule_key: key, name: rule.name, period_label: label, status: st[0], count: c, evidence: c ? ('已完成 ' + c + ' 次') : '尚未记录', alert_level: st[1], unit: unit, period_index: i });
+      if (st[0] === '逾期') alerts.push({ rule_key: key, period_label: label, level: 'red', message: rule.name + '（' + label + '）未按要求完成' });
+    }
+  });
+  var tasks = S.task_items.filter(function (t) {
+    if (t.year !== year) return false;
+    var sc = t.scope || 'all';
+    return sc === 'all' || sc.indexOf(String(branchId)) >= 0;
+  }).sort(function (a, b) {
+    var da = String(a.due_date || '9999'), db = String(b.due_date || '9999');
+    return da === db ? a.id - b.id : (da < db ? -1 : 1);
+  });
+  tasks.forEach(function (t) {
+    var kw = t.keyword || '';
+    var matched = acts.filter(function (a) {
+      if (t.action_type && a.type !== t.action_type) return false;
+      if (kw && ((a.topic || '') + (a.body || '') + (a.speaker || '')).indexOf(kw) < 0) return false;
+      return true;
+    });
+    var status, level, ev;
+    if (matched.length) { status = '达标'; level = 'green'; ev = '已落实（' + (matched[0].act_date || '日期未填') + '）'; }
+    else if (t.due_date && today > t.due_date) { status = '逾期'; level = 'red'; ev = '截止 ' + t.due_date + ' 未落实'; }
+    else if (t.due_date) { status = '进行中'; level = 'orange'; ev = '截止 ' + t.due_date + '，未落实'; }
+    else { status = '未开始'; level = 'gray'; ev = '待落实'; }
+    rows.push({ rule_key: 'task_' + t.id, name: t.title, period_label: year + '年', status: status, count: matched.length, evidence: ev, alert_level: level, unit: 'task', period_index: 0 });
+    if (status === '逾期') alerts.push({ rule_key: 'task_' + t.id, period_label: year + '年', level: 'red', message: '党委任务「' + t.title + '」逾期未落实' });
+  });
+  return { rows: rows, alerts: alerts };
+}
+
+/* ---------- 告警是否已处理 ---------- */
+function alertKey(year, branchId, a) { return year + '|' + branchId + '|' + a.rule_key + '|' + a.period_label; }
+function isResolved(year, branchId, a) { return S.resolved.indexOf(alertKey(year, branchId, a)) >= 0; }
+
+/* =====================================================================
+   三、视图模型（指标、支部一览、热力图、本月催办、网格）
+   ===================================================================== */
+function computedIds(year) {
+  var set = {};
+  S.manual_files.forEach(function (f) { if (f.year === year) set[f.branch_id] = 1; });
+  return set;
+}
+function sortedBranches() {
+  return S.branches.slice().sort(function (a, b) { return (a.sort || 999) - (b.sort || 999) || a.id - b.id; });
+}
+function kpis(year) {
+  var ids = computedIds(year);
+  var total = 0, passed = 0, overdue = 0, alerts = 0, withFiles = 0;
+  S.branches.forEach(function (b) {
+    if (!ids[b.id]) return;
+    withFiles++;
+    var c = computeBranch(b.id, year);
+    total += c.rows.length;
+    c.rows.forEach(function (r) { if (r.status === '达标') passed++; if (r.status === '逾期') overdue++; });
+    c.alerts.forEach(function (a) { if (!isResolved(year, b.id, a)) alerts++; });
+  });
+  return { branches: S.branches.length, withFiles: withFiles, total: total, passed: passed, overdue: overdue, alerts: alerts, rate: total ? Math.round(passed / total * 100) : null };
+}
+function branchesOverview(year) {
+  var out = [];
+  sortedBranches().forEach(function (b) {
+    var files = S.manual_files.filter(function (f) { return f.branch_id === b.id && f.year === year; });
+    var total = 0, passed = 0, overdue = 0, ongoing = 0, alerts = 0;
+    if (files.length) {
+      var c = computeBranch(b.id, year);
+      c.rows.forEach(function (r) { total++; if (r.status === '达标') passed++; if (r.status === '逾期') overdue++; if (r.status === '进行中') ongoing++; });
+      c.alerts.forEach(function (a) { if (!isResolved(year, b.id, a)) alerts++; });
+    }
+    var lastAt = null, members = null;
+    files.forEach(function (f) {
+      if (!lastAt || f.uploaded_at > lastAt) lastAt = f.uploaded_at;
+      if (f.member_count && (!members || f.member_count > members)) members = f.member_count;
+    });
+    out.push({ branch: b, total: total, passed: passed, overdue: overdue, ongoing: ongoing, rate: total ? Math.round(passed / total * 100) : null, files: files.length, last_at: lastAt, members: members, alerts: alerts, checked: total > 0 });
+  });
+  return out;
+}
+function monthHeat(year) {
+  var ids = computedIds(year);
+  var data = {};
+  S.branches.forEach(function (b) {
+    if (!ids[b.id]) return;
+    var c = computeBranch(b.id, year);
+    var m = {};
+    c.rows.forEach(function (r) { if (r.unit === 'month' && r.status === '逾期') { var k = (r.period_index || 0) + 1; m[k] = (m[k] || 0) + 1; } });
+    data[b.id] = m;
+  });
+  return data;
+}
+function monthTodo(year) {
+  var today = todayStr();
+  var ty = parseInt(today.slice(0, 4), 10);
+  if (ty !== year) return [];
+  var now = new Date();
+  var monthIdx = now.getMonth();
+  var quarterIdx = Math.floor(now.getMonth() / 3);
+  var ids = computedIds(year);
+  var out = [];
+  sortedBranches().forEach(function (b) {
+    if (!ids[b.id]) return;
+    var c = computeBranch(b.id, year, today);
+    var bad = [], good = [];
+    c.rows.forEach(function (r) {
+      if (r.status !== '逾期' && r.status !== '进行中') return;
+      var hit = (r.unit === 'month' && r.period_index === monthIdx) || (r.unit === 'quarter' && r.period_index === quarterIdx) || r.unit === 'year' || r.unit === 'task';
+      if (!hit) return;
+      var item = Object.assign({ branch_id: b.id, branch_name: b.name, secretary_name: b.secretary_name }, r);
+      if (r.status === '逾期') bad.push(item); else good.push(item);
+    });
+    out = out.concat(bad, good);
+  });
+  return out;
+}
+function cellText(status, count) {
+  if (status === '达标') return (count && count > 1) ? (count + '次') : '✓';
+  if (status === '逾期') return '缺';
+  if (status === '进行中') return '待办';
+  if (status === '不涉及') return '不涉及';
+  return '';
+}
+function buildGrid(rows) {
+  var rules = S.rules.filter(function (r) { return r.enabled; }).sort(function (a, b) { return a.sort - b.sort; });
+  var byKey = {};
+  rows.forEach(function (c) { (byKey[c.rule_key] = byKey[c.rule_key] || []).push(c); });
+  return rules.map(function (r) {
+    var items = (byKey[r.key] || []).slice().sort(function (a, b) { return (a.period_index || 0) - (b.period_index || 0); });
+    var cells = items.map(function (it) {
+      var unit = it.unit || r.unit;
+      var span = it.status === '不涉及' ? 12 : spanFor(unit);
+      return { span: span, status: it.status, cls: STATUS_CLASS[it.status] || 'gray', text: cellText(it.status, it.count), count: it.count, period: it.period_label, evidence: it.evidence };
+    });
+    var freq = UNIT_LABEL[r.unit] || '';
+    freq += (r.min_count && r.min_count > 1) ? (' ' + r.min_count + ' 次') : ' 1 次';
+    return { key: r.key, name: r.name, unit: r.unit, freq: freq, note: r.note || '', cells: cells };
+  });
+}
+function activitiesGrouped(branchId, year) {
+  var acts = S.activities.filter(function (a) { return a.branch_id === branchId && a.year === year; });
+  acts.sort(function (a, b) {
+    var ma = a.act_month == null ? 99 : a.act_month, mb = b.act_month == null ? 99 : b.act_month;
+    if (ma !== mb) return ma - mb;
+    var da = String(a.act_date || ''), db = String(b.act_date || '');
+    return da === db ? a.id - b.id : (da < db ? -1 : 1);
+  });
+  var groups = [], map = {};
+  acts.forEach(function (a) {
+    var m = a.act_month || 0;
+    if (!map[m]) { map[m] = { label: m ? ((a.act_year || year) + '年' + m + '月') : '日期未识别', items: [] }; groups.push(map[m]); }
+    map[m].items.push(a);
+  });
+  return groups;
+}
+
+/* =====================================================================
+   四、提醒邮件（指出不足 + 给出建议动作）
+   ===================================================================== */
+function resolveKey(ruleKey, year) {
+  if (ruleKey.indexOf('task_') === 0) {
+    var tid = parseInt(ruleKey.slice(5), 10);
+    var t = null;
+    S.task_items.forEach(function (x) { if (x.id === tid) t = x; });
+    if (t) return [t.title, t.suggestion || '请对照党委工作要点尽快落实并记录。', '党委任务'];
+    return [ruleKey, '请对照党委工作要点尽快落实并记录。', '党委任务'];
+  }
+  var rule = null;
+  S.rules.forEach(function (r) { if (r.key === ruleKey) rule = r; });
+  if (rule) {
+    var freq = UNIT_TEXT[rule.unit] || '';
+    if (rule.min_count && rule.min_count > 1) freq = freq.replace('1 次', rule.min_count + ' 次');
+    return [rule.name, RULE_ADVICE[ruleKey] || '请按要求补录相关记录。', freq];
+  }
+  return [ruleKey, '请按要求补录相关记录。', ''];
+}
+function buildEmail(branchId, year, today) {
+  today = today || todayStr();
+  var branch = null;
+  S.branches.forEach(function (b) { if (b.id === branchId) branch = b; });
+  var rows = computeBranch(branchId, year, today).rows;
+  var overdue = rows.filter(function (r) { return r.status === '逾期'; });
+  var soon = rows.filter(function (r) { return r.status === '进行中'; });
+  var wps = S.work_points.filter(function (w) { return w.year === year; }).sort(function (a, b) { return b.id - a.id; });
+  var points = wps[0];
+  var name = (branch.secretary_name || '').trim() || '书记';
+  var subject = '【党建提醒】' + branch.name + ' ' + year + ' 年度工作手册待补事项';
+  var lines = [name + '老师：', ''];
+  if (overdue.length) {
+    lines.push('您好！对照党委要求和《党支部工作手册》填写规范，截至 ' + today + '，贵支部还有以下事项需要补齐：');
+    lines.push('');
+    var groups = {}, order = [];
+    overdue.forEach(function (it) {
+      var meta = resolveKey(it.rule_key, year);
+      var gk = meta[0];
+      if (!groups[gk]) { groups[gk] = { freq: meta[2], advice: meta[1], items: [] }; order.push(gk); }
+      groups[gk].items.push(it);
+    });
+    var cn = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十'];
+    order.forEach(function (gk, i) {
+      var g = groups[gk];
+      var head = (i < cn.length ? cn[i] : (i + 1)) + '、' + gk;
+      if (g.freq) head += '（应' + g.freq + '）';
+      lines.push(head);
+      g.items.forEach(function (it) { lines.push('    · ' + it.period_label + '：' + it.evidence); });
+      lines.push('');
+    });
+    lines.push('建议动作：');
+    var seen = {}, n = 0;
+    order.forEach(function (gk) {
+      var adv = groups[gk].advice;
+      if (!seen[adv]) { seen[adv] = 1; n++; lines.push('  ' + n + '. ' + adv); }
+    });
+    lines.push('');
+    lines.push('如相关活动已经开展、只是记录未及时填写，请直接补录即可；如确因工作安排尚未开展，请说明原因并尽快安排。');
+  } else {
+    lines.push('经核查，贵支部《党支部工作手册》截至 ' + today + ' 各项规定动作均已按期完成，感谢配合。');
+  }
+  if (soon.length) {
+    lines.push('');
+    lines.push('另外，以下事项本周期尚未到期，也请提前安排：');
+    soon.slice(0, 12).forEach(function (it) {
+      var meta = resolveKey(it.rule_key, year);
+      lines.push('    · ' + meta[0] + '（' + it.period_label + '）：' + it.evidence);
+    });
+  }
+  if (points && points.title) {
+    lines.push('');
+    lines.push('本年度党委工作要点：' + points.title + '（详见党委下发的要点文件）');
+  }
+  lines.push('', '党委组织员', today);
+  return { to_email: branch.secretary_email || '', subject: subject, body: lines.join('\n'), item_count: overdue.length, soon_count: soon.length, branch_name: branch.name };
+}
+
+/* =====================================================================
+   五、下载 / 复制 / 邮件文件
+   ===================================================================== */
+function downloadFile(name, content, mime) {
+  var blob = (content instanceof Blob) ? content : new Blob([content], { type: mime || 'text/plain;charset=utf-8' });
+  var url = URL.createObjectURL(blob);
+  var a = document.createElement('a');
+  a.href = url; a.download = name;
+  document.body.appendChild(a); a.click();
+  setTimeout(function () { document.body.removeChild(a); URL.revokeObjectURL(url); }, 600);
+}
+function downloadCSV(name, rows) {
+  var txt = '\ufeff' + rows.map(function (r) {
+    return r.map(function (v) {
+      var s = String(v == null ? '' : v);
+      return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+    }).join(',');
+  }).join('\r\n');
+  downloadFile(name, txt, 'text/csv;charset=utf-8');
+}
+function b64utf8(s) {
+  var bytes = new TextEncoder().encode(String(s)); var bin = '';
+  for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin);
+}
+function encWord(s) { return '=?UTF-8?B?' + b64utf8(s) + '?='; }
+function buildEml(o) {
+  var lines = [];
+  var fn = S.settings.sender_name || '党委组织员';
+  var fe = S.settings.sender_email || '';
+  lines.push('From: ' + encWord(fn) + (fe ? (' <' + fe + '>') : ''));
+  lines.push('To: <' + o.to + '>');
+  lines.push('Subject: ' + encWord(o.subject));
+  lines.push('Date: ' + new Date().toUTCString());
+  lines.push('MIME-Version: 1.0');
+  lines.push('Content-Type: text/plain; charset=UTF-8');
+  lines.push('Content-Transfer-Encoding: base64');
+  lines.push('');
+  var b = b64utf8(o.body);
+  for (var i = 0; i < b.length; i += 76) lines.push(b.slice(i, i + 76));
+  return lines.join('\r\n');
+}
+function copyText(text, okMsg) {
+  function fallback() {
+    var ta = document.createElement('textarea');
+    ta.value = text; ta.style.position = 'fixed'; ta.style.left = '-9999px';
+    document.body.appendChild(ta); ta.select();
+    var ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+    document.body.removeChild(ta);
+    flash(ok ? okMsg : '复制失败，请手动选中正文复制', ok ? 'success' : 'error');
+    route();
+  }
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(function () { flash(okMsg, 'success'); route(); }, fallback);
+  } else fallback();
+}
+
+/* =====================================================================
+   六、路由与页面骨架
+   ===================================================================== */
+function parseHash() {
+  var h = location.hash.replace(/^#\/?/, '');
+  if (!h) h = 'overview';
+  var qi = h.indexOf('?');
+  var path = qi >= 0 ? h.slice(0, qi) : h;
+  var params = {};
+  if (qi >= 0) {
+    new URLSearchParams(h.slice(qi + 1)).forEach(function (v, k) { params[k] = v; });
+  }
+  return { path: path, params: params };
+}
+function yearOf(params) { var y = parseInt(params.year, 10); return y || new Date().getFullYear(); }
+function href(path, params) {
+  var q = new URLSearchParams();
+  Object.keys(params || {}).forEach(function (k) { var v = params[k]; if (v !== undefined && v !== null && v !== '') q.set(k, v); });
+  var s = q.toString();
+  return '#/' + path + (s ? '?' + s : '');
+}
+function go(h) {
+  if (location.hash === h) route(); else location.hash = h;
+}
+
+function sidebarHtml(page, year, navAlerts) {
+  var items = [['overview', '概览看板', 'grid'], ['branches', '支部管理', 'users'], ['points', '要点与任务', 'list'], ['attach', '手册挂接', 'upload'], ['alerts', '告警中心', 'bell'], ['settings', '系统设置', 'settings']];
+  var h = '<div class="brand"><div class="brand-mark">党</div><div><div class="brand-t">核查工作台</div><div class="brand-s">党委组织员 · 单机版</div></div></div><nav class="nav">';
+  items.forEach(function (it) {
+    var key = it[0], label = it[1], ic = it[2];
+    var active = page === key || (key === 'branches' && (page === 'branch' || page === 'branch-edit')) || (key === 'points' && page === 'points-edit');
+    h += '<a class="nav-item' + (active ? ' active' : '') + '" href="' + href(key, { year: year }) + '">' + icon(ic, 18) + '<span>' + label + '</span>' + (key === 'alerts' && navAlerts ? '<span class="nav-badge">' + navAlerts + '</span>' : '') + '</a>';
+  });
+  h += '</nav><div class="sidebar-foot"><div>当前年度：' + year + '</div><div>数据只保存在这台电脑的浏览器里</div><div>今天：' + todayStr() + '</div></div>';
+  return h;
+}
+function topbarHtml(title, actionsHtml, year) {
+  return '<div class="tb-title">' + title + '</div><div class="tb-right">' + (actionsHtml || '') +
+    '<div class="year-switch" title="切换年度"><a href="#" onclick="return App.yearShift(-1)">' + icon('left', 16) + '</a><span class="yr">' + year + '</span><a href="#" onclick="return App.yearShift(1)">' + icon('right', 16) + '</a></div></div>';
+}
+
+/* =====================================================================
+   七、页面：概览看板
+   ===================================================================== */
+function pageOverview(year) {
+  var k = kpis(year);
+  var rows = branchesOverview(year);
+  var heat = monthHeat(year);
+  var todo = monthTodo(year);
+  var rules = S.rules.filter(function (r) { return r.enabled; }).sort(function (a, b) { return a.sort - b.sort; });
+  var checkedRows = rows.filter(function (r) { return r.checked; });
+  var h = '';
+  if (!checkedRows.length) {
+    h += '<div class="guide">' +
+      '<div class="g"><b><span class="gn">1</span>录入要点与任务</b><p>把党委工作要点、有截止日期的任务清单记进系统，作为核查标准。</p><a href="' + href('points', { year: year }) + '">去录入 →</a></div>' +
+      '<div class="g"><b><span class="gn">2</span>挂接支部手册</b><p>上传支部书记交来的《党支部工作手册》Word 文件（.docx），自动解析活动记录。</p><a href="' + href('attach', { year: year }) + '">去挂接 →</a></div>' +
+      '<div class="g"><b><span class="gn">3</span>看自查表与告警</b><p>每个支部逐项状态一目了然：缺哪个月、缺哪次，自动标红。</p></div>' +
+      '<div class="g"><b><span class="gn">4</span>发提醒邮件</b><p>按支部具体缺口自动生成邮件，指出不足并给出建议动作。</p></div>' +
+      '</div>' +
+      (SAMPLE_DATA ? '<div style="margin:-4px 0 16px"><button class="btn sm" onclick="App.loadSample()">' + icon('eye', 14) + ' 没有手册？先载入演示样例（机关党支部）看看效果</button></div>' : '');
+  }
+  h += '<div class="kpi-grid">' +
+    '<div class="kpi"><div class="k-label">' + icon('users', 15) + ' 支部总数</div><div class="k-value num">' + k.branches + '</div><div class="k-sub">已提交手册 ' + k.withFiles + ' 个</div></div>' +
+    '<div class="kpi ' + (k.rate != null && k.rate >= 80 ? 'green' : '') + '"><div class="k-label">' + icon('chart', 15) + ' 整体达标率</div><div class="k-value num">' + (k.rate != null ? k.rate + '%' : '—') + '</div><div class="k-sub">达标 ' + k.passed + ' / 共 ' + k.total + ' 项</div></div>' +
+    '<div class="kpi ' + (k.overdue ? 'red' : '') + '"><div class="k-label">' + icon('alert', 15) + ' 逾期项</div><div class="k-value num">' + k.overdue + '</div><div class="k-sub">周期已过未完成</div></div>' +
+    '<div class="kpi ' + (k.alerts ? 'red' : '') + '"><div class="k-label">' + icon('bell', 15) + ' 待处理告警</div><div class="k-value num">' + k.alerts + '</div><div class="k-sub"><a href="' + href('alerts', { year: year }) + '">去处理 →</a></div></div>' +
+    '</div>';
+
+  // 支部核查一览
+  h += '<div class="card"><div class="card-head"><h2>' + icon('users', 17) + ' 支部核查一览</h2><span class="hint">点支部名可看逐项自查表</span></div><div class="card-body tight table-wrap"><table><thead><tr>' +
+    '<th>支部</th><th>书记</th><th class="center" style="width:110px">手册</th><th style="width:210px">达标情况</th><th class="center" style="width:70px">逾期</th><th class="right" style="width:160px">操作</th>' +
+    '</tr></thead><tbody>';
+  rows.forEach(function (r) {
+    var b = r.branch;
+    h += '<tr><td><a class="row-link nowrap" href="' + href('branch/' + b.id, { year: year }) + '">' + esc(b.name) + '</a>' + (b.code ? '<span class="muted small">　' + esc(b.code) + '</span>' : '') + '</td>';
+    h += '<td>' + (b.secretary_name ? (esc(b.secretary_name) + (!b.secretary_email ? ' <span class="pill amber" title="没有邮箱，发不了提醒邮件">缺邮箱</span>' : '')) : '<span class="muted">未填</span>') + '</td>';
+    h += '<td class="center">' + (r.files ? ('<span class="pill blue">' + r.files + ' 份</span>' + (r.last_at ? '<div class="small muted nowrap" style="margin-top:3px">' + esc(r.last_at.slice(5, 16)) + '</div>' : '')) : '<span class="pill gray">未提交</span>') + '</td>';
+    if (r.checked) {
+      var pcls = r.rate < 50 ? 'red' : (r.rate < 80 ? 'amber' : '');
+      h += '<td><div class="flex gap-8"><div class="progress ' + pcls + '" style="flex:1"><i style="width:' + r.rate + '%"></i></div><span class="num small nowrap">' + r.passed + '/' + r.total + '　' + r.rate + '%</span></div></td>';
+    } else { h += '<td><span class="muted small">尚未核查</span></td>'; }
+    h += '<td class="center">' + (r.overdue ? '<span class="pill red">' + r.overdue + '</span>' : (r.checked ? '<span class="pill green">0</span>' : '<span class="muted">—</span>')) + '</td>';
+    h += '<td class="right nowrap"><a class="btn sm" href="' + href('branch/' + b.id, { year: year }) + '">' + icon('eye', 14) + ' 详情</a> ' +
+      (r.checked ? '<a class="btn sm" href="' + href('email/' + b.id, { year: year }) + '">' + icon('mail', 14) + ' 提醒</a>' : '<a class="btn sm" href="' + href('attach', { year: year, branch_id: b.id }) + '">' + icon('upload', 14) + ' 挂接</a>') + '</td></tr>';
+  });
+  h += '</tbody></table></div></div>';
+
+  // 本月该盯的事项
+  h += '<div class="card"><div class="card-head"><h2>' + icon('clock', 17) + ' 本月该盯的事项</h2><span class="hint">本月 / 本季度 / 本年尚未完成的事项，用来提前提醒</span></div><div class="card-body tight">';
+  if (year !== parseInt(todayStr().slice(0, 4), 10)) {
+    h += '<div class="card-body"><div class="notice info">' + icon('info', 16) + ' <div>当前查看的是 ' + year + ' 年度，不是今年，所以没有“本月催办”清单。切回今年即可查看。</div></div></div>';
+  } else if (todo.length) {
+    todo.forEach(function (t) {
+      h += '<div class="todo-item"><span class="pill ' + (STATUS_CLASS[t.status] || 'gray') + '">' + t.status + '</span><div class="ti-main"><div class="ti-title"><a href="' + href('branch/' + t.branch_id, { year: year }) + '">' + esc(t.branch_name) + '</a> <span class="muted">·</span> ' + esc(t.name) + '</div><div class="ti-sub">' + esc(t.period_label) + '：' + esc(t.evidence) + (t.secretary_name ? '　书记：' + esc(t.secretary_name) : '') + '</div></div><a class="btn sm" href="' + href('email/' + t.branch_id, { year: year }) + '">' + icon('mail', 14) + ' 发提醒</a></div>';
+    });
+  } else if (!checkedRows.length) {
+    h += '<div class="empty"><div class="e-icon">' + icon('inbox', 30) + '</div><div class="e-title">还没有支部提交手册</div><div class="e-sub">挂接支部手册后，这里会列出本月、本季度、本年度还没完成、需要提前提醒的事项</div></div>';
+  } else {
+    h += '<div class="empty"><div class="e-icon">' + icon('check', 30) + '</div><div class="e-title">本月没有需要催办的事项</div><div class="e-sub">已提交手册的支部，本月该做的规定动作都做了</div></div>';
+  }
+  h += '</div></div>';
+
+  // 月度缺口热力图
+  h += '<div class="card"><div class="card-head"><h2>' + icon('calendar', 17) + ' 月度缺口热力图</h2><span class="hint">数字 = 该月逾期项数（只统计按月考核的规定动作）</span></div><div class="card-body tight table-wrap">';
+  if (checkedRows.length) {
+    h += '<table class="heat-table"><thead><tr><th style="width:168px">支部</th>';
+    for (var m = 1; m <= 12; m++) h += '<th class="m">' + m + '月</th>';
+    h += '</tr></thead><tbody>';
+    checkedRows.forEach(function (r) {
+      h += '<tr><td><a class="row-link" href="' + href('branch/' + r.branch.id, { year: year }) + '">' + esc(r.branch.name) + '</a></td>';
+      for (var mm = 1; mm <= 12; mm++) {
+        var c = (heat[r.branch.id] && heat[r.branch.id][mm]) || 0;
+        var hc = c === 0 ? 'h0' : (c === 1 ? 'h1' : (c === 2 ? 'h2' : 'h3'));
+        h += '<td class="h ' + hc + '" title="' + esc(r.branch.name + ' ' + mm + '月：逾期 ' + c + ' 项') + '">' + (c ? c : '·') + '</td>';
+      }
+      h += '</tr>';
+    });
+    h += '</tbody></table>';
+  } else {
+    h += '<div class="empty"><div class="e-icon">' + icon('inbox', 30) + '</div><div class="e-title">还没有支部提交手册</div><div class="e-sub">到「手册挂接」上传支部大红本（.docx），系统会自动解析并核查</div><div class="e-act"><a class="btn primary" href="' + href('attach', { year: year }) + '">' + icon('upload', 15) + ' 去挂接</a></div></div>';
+  }
+  h += '</div></div>';
+
+  // 核查口径
+  h += '<div class="card"><div class="card-head"><h2>' + icon('list', 17) + ' 核查口径（可在系统设置里调整）</h2></div><div class="card-body tight table-wrap"><table><thead><tr><th style="width:200px">规定动作</th><th style="width:120px">频率要求</th><th>说明</th></tr></thead><tbody>';
+  rules.forEach(function (r) {
+    h += '<tr><td><b>' + esc(r.name) + '</b></td><td>' + ({ month: '每月', quarter: '每季度', year: '每年' }[r.unit] || r.unit) + ' ' + r.min_count + ' 次</td><td class="small muted">' + esc(r.note || '') + '</td></tr>';
+  });
+  h += '</tbody></table></div></div>';
+
+  var actions = '<button class="btn sm" onclick="App.exportOverviewCSV(' + year + ')">' + icon('download', 15) + ' 导出总览</button> ' +
+    '<button class="btn sm primary" onclick="App.recompute(' + year + ')">' + icon('refresh', 15) + ' 重新核查</button>';
+  return { title: '概览看板<span class="sub">' + year + ' 年度 · 各支部《党支部工作手册》核查情况</span>', actions: actions, html: h };
+}
+
+/* =====================================================================
+   八、页面：支部管理 / 支部详情 / 支部编辑
+   ===================================================================== */
+function pageBranches(year) {
+  var rows = branchesOverview(year);
+  var h = '<div class="card"><div class="card-head"><h2>' + icon('users', 17) + ' 支部列表</h2><span class="hint">书记邮箱是发提醒邮件用的，记得补全</span></div><div class="card-body tight table-wrap"><table><thead><tr>' +
+    '<th style="width:220px">支部名称</th><th style="width:90px">编号</th><th style="width:110px">书记</th><th style="width:220px">书记邮箱</th><th class="center" style="width:80px">党小组</th><th class="center" style="width:80px">手册</th><th style="width:150px">达标率</th><th class="right" style="width:160px">操作</th>' +
+    '</tr></thead><tbody>';
+  rows.forEach(function (r) {
+    var b = r.branch;
+    h += '<tr><td><a class="row-link" href="' + href('branch/' + b.id, { year: year }) + '">' + esc(b.name) + '</a></td>' +
+      '<td class="muted">' + esc(b.code || '—') + '</td>' +
+      '<td>' + (b.secretary_name ? esc(b.secretary_name) : '<span class="muted">未填</span>') + '</td>' +
+      '<td class="small">' + (b.secretary_email ? esc(b.secretary_email) : '<span class="pill amber">未填</span>') + '</td>' +
+      '<td class="center">' + (b.has_group ? '<span class="pill blue">有</span>' : '<span class="muted">无</span>') + '</td>' +
+      '<td class="center">' + (r.files ? '<span class="pill blue">' + r.files + '</span>' : '<span class="pill gray">0</span>') + '</td>' +
+      '<td>' + (r.checked ? '<div class="flex gap-8"><div class="progress ' + (r.rate < 50 ? 'red' : (r.rate < 80 ? 'amber' : '')) + '" style="flex:1"><i style="width:' + r.rate + '%"></i></div><span class="small num">' + r.rate + '%</span></div>' : '<span class="muted small">未核查</span>') + '</td>' +
+      '<td class="right nowrap"><a class="btn sm" href="' + href('branch-edit/' + b.id, { year: year }) + '">' + icon('edit', 14) + ' 编辑</a> ' +
+      '<button class="btn sm danger" onclick="App.deleteBranch(' + b.id + ',' + year + ')" title="删除">' + icon('trash', 14) + '</button></td></tr>';
+  });
+  h += '</tbody></table></div></div>';
+
+  h += '<div class="card" style="max-width:860px"><div class="card-head"><h2>' + icon('plus', 17) + ' 新增支部</h2><span class="hint">比如以后要管学生支部、机关支部，在这里加就行</span></div><div class="card-body">' +
+    '<div class="form-grid"><div class="field"><label>支部名称</label><input type="text" id="nb-name" placeholder="如：学生第一党支部"></div><div class="field"><label>编号（可空）</label><input type="text" id="nb-code" placeholder="如：S01"></div></div>' +
+    '<div class="form-grid"><div class="field"><label>支部书记</label><input type="text" id="nb-sec"></div><div class="field"><label>书记邮箱</label><input type="text" id="nb-mail" placeholder="用于发提醒邮件"></div></div>' +
+    '<div class="field"><div class="check-line"><input type="checkbox" id="nb-group" style="width:auto"><label for="nb-group" style="font-weight:400;margin:0">该支部设有党小组（勾选后“党小组会”纳入核查）</label></div></div>' +
+    '<button class="btn primary" onclick="App.addBranch()">' + icon('plus', 15) + ' 添加支部</button></div></div>';
+  return { title: '支部管理<span class="sub">共 ' + rows.length + ' 个支部 · 名称、书记、邮箱在这里维护</span>', actions: '', html: h };
+}
+
+function pageBranchEdit(id, year) {
+  var b = null;
+  S.branches.forEach(function (x) { if (x.id === id) b = x; });
+  if (!b) return null;
+  var h = '<div class="card" style="max-width:860px"><div class="card-head"><h2>' + icon('edit', 17) + ' 编辑支部</h2></div><div class="card-body">' +
+    '<div class="form-grid"><div class="field"><label>支部名称</label><input type="text" id="eb-name" value="' + esc(b.name) + '"></div><div class="field"><label>编号</label><input type="text" id="eb-code" value="' + esc(b.code || '') + '"></div></div>' +
+    '<div class="form-grid"><div class="field"><label>支部书记</label><input type="text" id="eb-sec" value="' + esc(b.secretary_name || '') + '"></div><div class="field"><label>书记邮箱</label><input type="text" id="eb-mail" value="' + esc(b.secretary_email || '') + '" placeholder="用于发提醒邮件"></div></div>' +
+    '<div class="field"><div class="check-line"><input type="checkbox" id="eb-group" style="width:auto" ' + (b.has_group ? 'checked' : '') + '><label for="eb-group" style="font-weight:400;margin:0">该支部设有党小组（勾选后“党小组会”纳入核查）</label></div></div>' +
+    '<div class="flex gap-8"><button class="btn primary" onclick="App.saveBranch(' + b.id + ',' + year + ')">' + icon('check', 15) + ' 保存</button>' +
+    '<a class="btn" href="' + href('branch/' + b.id, { year: year }) + '">取消</a>' +
+    '<button class="btn danger" onclick="App.deleteBranch(' + b.id + ',' + year + ')">' + icon('trash', 15) + ' 删除支部</button></div>' +
+    '</div></div>';
+  return { title: '编辑支部<span class="sub">' + esc(b.name) + '</span>', actions: '<a class="btn sm" href="' + href('branch/' + b.id, { year: year }) + '">' + icon('left', 15) + ' 返回支部</a>', html: h };
+}
+
+function pageBranch(id, year, tab) {
+  var b = null;
+  S.branches.forEach(function (x) { if (x.id === id) b = x; });
+  if (!b) return null;
+  tab = tab || 'checks';
+  var files = S.manual_files.filter(function (f) { return f.branch_id === id && f.year === year; }).sort(function (x, y) { return y.id - x.id; });
+  var emails = S.emails.filter(function (e) { return e.branch_id === id && e.year === year; }).sort(function (x, y) { return y.id - x.id; }).slice(0, 30);
+  var hasFiles = files.length > 0;
+  var chk = hasFiles ? computeBranch(id, year) : { rows: [], alerts: [] };
+  var rows = chk.rows;
+  var total = rows.length, passed = 0, overdue = 0, ongoing = 0;
+  rows.forEach(function (r) { if (r.status === '达标') passed++; if (r.status === '逾期') overdue++; if (r.status === '进行中') ongoing++; });
+  var rate = total ? Math.round(passed / total * 100) : null;
+  var acts = S.activities.filter(function (a) { return a.branch_id === id && a.year === year; });
+  var members = null;
+  files.forEach(function (f) { if (f.member_count && (!members || f.member_count > members)) members = f.member_count; });
+
+  var h = '<div class="branch-hero"><div><div class="bh-name">' + esc(b.name) + (b.code ? '<span class="muted small">　' + esc(b.code) + '</span>' : '') + '</div>' +
+    '<div class="bh-meta chips"><span class="chip">书记 <b>' + esc(b.secretary_name || '未填') + '</b></span><span class="chip">邮箱 <b>' + esc(b.secretary_email || '未填') + '</b></span>' +
+    '<span class="chip">党小组 <b>' + (b.has_group ? '有' : '无') + '</b></span><span class="chip">手册 <b>' + files.length + ' 份</b></span>' + (members ? '<span class="chip">党员 <b>' + members + ' 名</b></span>' : '') + '</div></div>' +
+    '<div class="stat-row"><div class="stat"><div class="s-val num">' + (rate != null ? rate + '%' : '—') + '</div><div class="s-lab">达标率</div></div>' +
+    '<div class="stat green"><div class="s-val num">' + passed + '<span class="muted" style="font-size:14px">/' + total + '</span></div><div class="s-lab">达标 / 总项</div></div>' +
+    '<div class="stat red"><div class="s-val num">' + overdue + '</div><div class="s-lab">逾期</div></div>' +
+    '<div class="stat"><div class="s-val num">' + ongoing + '</div><div class="s-lab">进行中</div></div>' +
+    '<div class="stat"><div class="s-val num">' + acts.length + '</div><div class="s-lab">活动记录</div></div></div></div>';
+
+  h += '<div class="tabs">' +
+    '<a class="tab' + (tab === 'checks' ? ' active' : '') + '" href="' + href('branch/' + id, { year: year, tab: 'checks' }) + '">' + icon('grid', 16) + ' 自查表 <span class="cnt">' + total + '</span></a>' +
+    '<a class="tab' + (tab === 'acts' ? ' active' : '') + '" href="' + href('branch/' + id, { year: year, tab: 'acts' }) + '">' + icon('list', 16) + ' 活动记录 <span class="cnt">' + acts.length + '</span></a>' +
+    '<a class="tab' + (tab === 'files' ? ' active' : '') + '" href="' + href('branch/' + id, { year: year, tab: 'files' }) + '">' + icon('folder', 16) + ' 提交文件 <span class="cnt">' + files.length + '</span></a>' +
+    '<a class="tab' + (tab === 'emails' ? ' active' : '') + '" href="' + href('branch/' + id, { year: year, tab: 'emails' }) + '">' + icon('mail', 16) + ' 邮件记录 <span class="cnt">' + emails.length + '</span></a></div>';
+
+  if (tab === 'checks') {
+    if (!hasFiles) {
+      h += '<div class="card"><div class="card-body"><div class="empty"><div class="e-icon">' + icon('inbox', 32) + '</div><div class="e-title">这个支部还没有提交手册</div><div class="e-sub">上传支部书记交来的《党支部工作手册》Word 文件（.docx），系统会自动解析活动记录并逐项核查</div><div class="e-act"><a class="btn primary" href="' + href('attach', { year: year, branch_id: id }) + '">' + icon('upload', 15) + ' 去挂接手册</a></div></div></div></div>';
+    } else {
+      var grid = buildGrid(rows);
+      h += '<div class="card"><div class="card-head"><h2>' + icon('grid', 17) + ' 规定动作 × 月份</h2><div class="flex gap-12" style="flex-wrap:wrap">' +
+        '<div class="legend"><span><i class="green"></i>已达标</span><span><i class="red"></i>逾期未做</span><span><i class="amber"></i>本周期待办</span><span><i class="gray"></i>未开始 / 不涉及</span></div>' +
+        '<button class="btn sm" onclick="App.recomputeBranch(' + id + ',' + year + ')">' + icon('refresh', 14) + ' 重新核查</button>' +
+        '<button class="btn sm" onclick="App.exportBranchCSV(' + id + ',' + year + ')">' + icon('download', 14) + ' 导出</button></div></div>' +
+        '<div class="card-body tight table-wrap"><table class="grid-table"><thead><tr><th class="rulecol">规定动作</th>';
+      for (var m = 1; m <= 12; m++) h += '<th class="month">' + m + '月</th>';
+      h += '</tr></thead><tbody>';
+      grid.forEach(function (row) {
+        h += '<tr><td class="rule"><div class="r-name">' + esc(row.name) + '</div><div class="r-freq">' + esc(row.freq) + '</div></td>';
+        row.cells.forEach(function (c) {
+          h += '<td class="cell ' + c.cls + '" colspan="' + c.span + '" title="' + esc(row.name + '｜' + c.period + '：' + c.evidence) + '">' + esc(c.text) + '</td>';
+        });
+        h += '</tr>';
+      });
+      h += '</tbody></table></div><div class="card-body"><div class="small muted">说明：季度项一格代表一个季度（跨 3 个月），年度项一格代表全年；鼠标停在格子上可看明细。</div></div></div>';
+
+      // 逾期清单
+      var od = rows.filter(function (r) { return r.status === '逾期'; });
+      h += '<div class="card"><div class="card-head"><h2>' + icon('alert', 17) + ' 逾期清单</h2><span class="hint">共 ' + od.length + ' 项，邮件里会逐条列出</span></div><div class="card-body tight table-wrap">';
+      if (od.length) {
+        h += '<table><thead><tr><th style="width:200px">检查项</th><th style="width:160px">周期</th><th>情况</th><th class="right" style="width:120px">操作</th></tr></thead><tbody>';
+        od.forEach(function (o) {
+          h += '<tr><td><b>' + esc(o.name) + '</b></td><td>' + esc(o.period_label) + '</td><td class="muted">' + esc(o.evidence) + '</td><td class="right"><a class="btn sm" href="' + href('email/' + id, { year: year }) + '">' + icon('mail', 14) + ' 提醒</a></td></tr>';
+        });
+        h += '</tbody></table>';
+      } else {
+        h += '<div class="empty"><div class="e-icon">' + icon('check', 30) + '</div><div class="e-title">没有逾期项</div><div class="e-sub">该支部已到期的规定动作都完成了</div></div>';
+      }
+      h += '</div></div>';
+
+      // 党委任务
+      var taskChecks = rows.filter(function (r) { return r.rule_key.indexOf('task_') === 0; });
+      if (taskChecks.length) {
+        h += '<div class="card"><div class="card-head"><h2>' + icon('list', 17) + ' 党委任务落实情况</h2><span class="hint">来自「要点与任务」里录入的任务清单</span></div><div class="card-body tight table-wrap"><table><thead><tr><th style="width:260px">任务</th><th>要求</th><th style="width:110px">截止</th><th style="width:110px">状态</th><th>情况</th></tr></thead><tbody>';
+        taskChecks.forEach(function (tc) {
+          var tid = parseInt(tc.rule_key.slice(5), 10);
+          var t = null;
+          S.task_items.forEach(function (x) { if (x.id === tid) t = x; });
+          h += '<tr><td><b>' + esc(tc.name) + '</b></td><td class="small muted">' + esc((t && t.requirement) || '') + '</td><td class="nowrap">' + esc((t && t.due_date) || '—') + '</td><td><span class="pill ' + (STATUS_CLASS[tc.status] || 'gray') + '">' + tc.status + '</span></td><td class="small">' + esc(tc.evidence) + '</td></tr>';
+        });
+        h += '</tbody></table></div></div>';
+      }
+    }
+  } else if (tab === 'acts') {
+    var groups = activitiesGrouped(id, year);
+    h += '<div class="card"><div class="card-head"><h2>' + icon('list', 17) + ' 解析出的活动记录</h2><span class="hint">按月排列；点“展开内容”可看正文和参加人员</span></div><div class="card-body tight">';
+    if (groups.length) {
+      groups.forEach(function (g) {
+        h += '<div class="tl-month">' + icon('calendar', 15) + ' ' + esc(g.label) + ' <span class="muted small">（' + g.items.length + ' 条）</span></div>';
+        g.items.forEach(function (a) {
+          h += '<div class="tl-item"><div class="tl-top"><span class="pill brand">' + esc(a.type) + '</span><span class="tl-date">' + esc(a.act_date || '日期未填') + '</span>' +
+            (a.place ? '<span class="tl-meta">地点：' + esc(a.place) + '</span>' : '') +
+            (a.host ? '<span class="tl-meta">主持：' + esc(a.host) + '</span>' : '') +
+            (a.recorder ? '<span class="tl-meta">记录：' + esc(a.recorder) + '</span>' : '') +
+            (a.speaker ? '<span class="tl-meta">主讲：' + esc(a.speaker) + '</span>' : '') +
+            ((a.should_num || a.actual_num) ? '<span class="tl-meta">应到 ' + (a.should_num || '—') + ' / 实到 ' + (a.actual_num || '—') + '</span>' : '') + '</div>';
+          if (a.topic) h += '<div class="tl-topic">' + esc(a.topic) + '</div>';
+          if (a.body || a.attendees || a.leave_note) {
+            h += '<details class="tl-more"><summary>展开内容</summary>' +
+              (a.attendees ? '<div class="tl-body"><b>参加人员：</b>' + esc(a.attendees) + '</div>' : '') +
+              (a.leave_note ? '<div class="tl-body"><b>请假：</b>' + esc(a.leave_note) + '</div>' : '') +
+              (a.body ? '<div class="tl-body">' + esc(a.body) + '</div>' : '') + '</details>';
+          }
+          h += '</div>';
+        });
+      });
+    } else {
+      h += '<div class="empty"><div class="e-icon">' + icon('inbox', 30) + '</div><div class="e-title">没有解析到活动记录</div><div class="e-sub">请确认手册里“活动记录”部分按标准表格填写（时间 / 地点 / 主持人 / 记录人 / 参加人数 / 主要内容）</div></div>';
+    }
+    h += '</div></div>';
+  } else if (tab === 'files') {
+    h += '<div class="card"><div class="card-head"><h2>' + icon('upload', 17) + ' 上传新版本手册</h2><span class="hint">重复上传会自动替换该支部本年度的解析结果</span></div><div class="card-body">' +
+      '<div class="form-grid"><div class="field"><label>选择 Word 文件（.docx）</label><input type="file" id="up-file" accept=".docx"></div></div>' +
+      '<button class="btn primary" id="up-btn" onclick="App.attachSubmit(' + id + ',' + year + ')">' + icon('upload', 15) + ' 挂接并核查</button></div></div>';
+    h += '<div class="card"><div class="card-head"><h2>' + icon('folder', 17) + ' 已提交文件</h2></div><div class="card-body tight table-wrap">';
+    if (files.length) {
+      h += '<table><thead><tr><th>文件名</th><th style="width:150px">挂接时间</th><th style="width:80px">状态</th><th style="width:220px">解析结果</th><th class="right" style="width:100px">操作</th></tr></thead><tbody>';
+      files.forEach(function (f) {
+        h += '<tr><td><b>' + esc(f.file_name) + '</b></td><td class="small muted nowrap">' + esc(f.uploaded_at) + '</td><td><span class="pill ' + (f.parse_status === 'ok' ? 'green' : 'red') + '">' + (f.parse_status === 'ok' ? '成功' : '失败') + '</span></td><td class="small">' + esc(f.parse_detail || '') + '</td><td class="right"><button class="btn sm danger" onclick="App.deleteFile(' + f.id + ',' + year + ')">' + icon('trash', 14) + ' 移除</button></td></tr>';
+      });
+      h += '</tbody></table>';
+    } else {
+      h += '<div class="empty"><div class="e-icon">' + icon('folder', 30) + '</div><div class="e-title">还没有提交文件</div><div class="e-sub">在上面上传支部书记交来的手册即可</div></div>';
+    }
+    h += '</div></div>';
+  } else if (tab === 'emails') {
+    h += '<div class="card"><div class="card-head"><h2>' + icon('mail', 17) + ' 提醒邮件记录</h2><a class="btn sm primary" href="' + href('email/' + id, { year: year }) + '">' + icon('send', 14) + ' 写一封新的</a></div><div class="card-body tight table-wrap">';
+    if (emails.length) {
+      h += '<table><thead><tr><th style="width:170px">时间</th><th style="width:220px">收件人</th><th>主题</th><th style="width:90px">状态</th></tr></thead><tbody>';
+      emails.forEach(function (e) {
+        h += '<tr><td class="small muted nowrap">' + esc(e.sent_at || e.created_at) + '</td><td class="small">' + esc(e.to_email || '（未填）') + '</td><td>' + esc(e.subject) + '</td><td><span class="pill ' + (e.status === 'sent' ? 'green' : 'gray') + '">' + (e.status === 'sent' ? '已发送' : '草稿') + '</span></td></tr>';
+      });
+      h += '</tbody></table>';
+    } else {
+      h += '<div class="empty"><div class="e-icon">' + icon('mail', 30) + '</div><div class="e-title">还没有发过提醒邮件</div><div class="e-sub">系统会按这个支部具体缺什么，自动生成一封针对性的提醒邮件</div><div class="e-act"><a class="btn primary" href="' + href('email/' + id, { year: year }) + '">' + icon('mail', 15) + ' 生成提醒邮件</a></div></div>';
+    }
+    h += '</div></div>';
+  }
+
+  return {
+    title: esc(b.name) + '<span class="sub">' + year + ' 年度 · 逐项自查</span>',
+    actions: '<a class="btn sm" href="' + href('branch-edit/' + id, { year: year }) + '">' + icon('edit', 15) + ' 编辑支部</a> <a class="btn sm primary" href="' + href('email/' + id, { year: year }) + '">' + icon('mail', 15) + ' 发提醒邮件</a>',
+    html: h
+  };
+}
+
+/* =====================================================================
+   九、页面：要点与任务
+   ===================================================================== */
+function pagePoints(year) {
+  var wps = S.work_points.filter(function (w) { return w.year === year; }).sort(function (a, b) { return b.id - a.id; });
+  var tasks = S.task_items.filter(function (t) { return t.year === year; }).sort(function (a, b) {
+    var da = String(a.due_date || '9999'), db = String(b.due_date || '9999');
+    return da === db ? b.id - a.id : (da < db ? -1 : 1);
+  });
+  var opts = '<option value="">（不限类型）</option>' + ACT_TYPES.map(function (t) { return '<option>' + t + '</option>'; }).join('');
+  var h = '<div class="card"><div class="card-head"><h2>' + icon('plus', 17) + ' 新增</h2><span class="hint">保存后会自动刷新所有支部的核查结果</span></div><div class="card-body">' +
+    '<div class="field"><div class="seg"><label><input type="radio" name="kind" value="task" checked onchange="App.switchKind(this.value)"><span>任务清单（带截止、可核查）</span></label><label><input type="radio" name="kind" value="work_point" onchange="App.switchKind(this.value)"><span>工作要点（文字说明）</span></label></div></div>' +
+    '<div class="field"><label>标题</label><input type="text" id="pt-title" placeholder="如：书记讲“树立和践行正确政绩观”专题党课"></div>' +
+    '<div id="task-fields"><div class="form-grid-3">' +
+    '<div class="field"><label>截止日期</label><input type="date" id="pt-due"><div class="tip">过了这个日期还没在大红本里找到对应记录，就会标逾期</div></div>' +
+    '<div class="field"><label>对应动作类型</label><select id="pt-type">' + opts + '</select><div class="tip">手册里这类活动的记录才算落实</div></div>' +
+    '<div class="field"><label>关键词（可空）</label><input type="text" id="pt-kw" placeholder="如：政绩观"><div class="tip">在活动主题/正文里找这个词，找不到就不算落实</div></div></div>' +
+    '<div class="form-grid"><div class="field"><label>要求说明</label><input type="text" id="pt-req" placeholder="如：6月底前完成，全院支部全覆盖"></div>' +
+    '<div class="field"><label>建议动作（写进提醒邮件）</label><input type="text" id="pt-sug" placeholder="如：请于本月底前组织并补录记录"></div></div></div>' +
+    '<div id="wp-fields" style="display:none"><div class="field"><label>要点内容</label><textarea id="pt-content" placeholder="把党委工作要点原文或摘要粘进来"></textarea></div></div>' +
+    '<button class="btn primary" onclick="App.addPoint(' + year + ')">' + icon('check', 15) + ' 保存</button></div></div>';
+
+  h += '<div class="card"><div class="card-head"><h2>' + icon('list', 17) + ' 任务清单</h2><span class="hint">共 ' + tasks.length + ' 条 · 会逐条核查各支部落实情况</span></div><div class="card-body tight table-wrap">';
+  if (tasks.length) {
+    h += '<table class="table-min"><thead><tr><th style="width:240px">任务</th><th style="width:200px">要求</th><th style="width:110px">截止</th><th style="width:110px">对应动作</th><th style="width:100px">关键词</th><th>建议动作（写进邮件）</th><th class="right" style="width:110px">操作</th></tr></thead><tbody>';
+    tasks.forEach(function (t) {
+      h += '<tr><td><b>' + esc(t.title) + '</b></td><td class="small muted">' + esc(t.requirement || '') + '</td><td class="nowrap">' + esc(t.due_date || '—') + '</td>' +
+        '<td>' + (t.action_type ? '<span class="pill brand">' + esc(t.action_type) + '</span>' : '<span class="muted">不限</span>') + '</td><td class="small">' + esc(t.keyword || '—') + '</td><td class="small muted">' + esc(t.suggestion || '') + '</td>' +
+        '<td class="right nowrap"><a class="btn sm" href="' + href('points-edit/task/' + t.id, { year: year }) + '">' + icon('edit', 14) + '</a> <button class="btn sm danger" onclick="App.deletePoint(\'task\',' + t.id + ',' + year + ')">' + icon('trash', 14) + '</button></td></tr>';
+    });
+    h += '</tbody></table>';
+  } else {
+    h += '<div class="empty"><div class="e-icon">' + icon('list', 30) + '</div><div class="e-title">还没有任务清单</div><div class="e-sub">把党委布置的硬性任务（带截止日期）记在这里，系统会自动核查各支部有没有落实</div></div>';
+  }
+  h += '</div></div>';
+
+  h += '<div class="card"><div class="card-head"><h2>' + icon('file', 17) + ' 党委工作要点</h2><span class="hint">共 ' + wps.length + ' 条 · 最新一条的标题会写进提醒邮件</span></div><div class="card-body tight">';
+  if (wps.length) {
+    wps.forEach(function (w) {
+      h += '<div class="point-card"><div class="flex-between"><div class="pc-title">' + esc(w.title) + '</div><div class="nowrap"><a class="btn sm" href="' + href('points-edit/work_point/' + w.id, { year: year }) + '">' + icon('edit', 14) + ' 编辑</a> <button class="btn sm danger" onclick="App.deletePoint(\'work_point\',' + w.id + ',' + year + ')">' + icon('trash', 14) + '</button></div></div><div class="pc-content">' + esc(w.content || '') + '</div></div>';
+    });
+  } else {
+    h += '<div class="empty"><div class="e-icon">' + icon('file', 30) + '</div><div class="e-title">还没有录入工作要点</div><div class="e-sub">要点用于说明党委要求，提醒邮件里会引用</div></div>';
+  }
+  h += '</div></div>';
+
+  return { title: '要点与任务<span class="sub">' + year + ' 年度 · 党委布置的工作，支部有没有落实要能在大红本里查得到</span>', actions: '', html: h };
+}
+
+function pagePointsEdit(kind, pid, year) {
+  if (kind === 'work_point') {
+    var w = null;
+    S.work_points.forEach(function (x) { if (x.id === pid) w = x; });
+    if (!w) return null;
+    var h = '<div class="card" style="max-width:860px"><div class="card-head"><h2>' + icon('edit', 17) + ' 编辑工作要点</h2></div><div class="card-body">' +
+      '<div class="field"><label>标题</label><input type="text" id="pe-title" value="' + esc(w.title) + '"></div>' +
+      '<div class="field"><label>要点内容</label><textarea id="pe-content">' + esc(w.content || '') + '</textarea></div>' +
+      '<div class="flex gap-8"><button class="btn primary" onclick="App.savePoint(\'work_point\',' + w.id + ',' + year + ')">' + icon('check', 15) + ' 保存</button><a class="btn" href="' + href('points', { year: year }) + '">取消</a></div></div></div>';
+    return { title: '编辑工作要点', actions: '<a class="btn sm" href="' + href('points', { year: year }) + '">' + icon('left', 15) + ' 返回</a>', html: h };
+  }
+  var t = null;
+  S.task_items.forEach(function (x) { if (x.id === pid) t = x; });
+  if (!t) return null;
+  var opts = '<option value="">（不限类型）</option>' + ACT_TYPES.map(function (x) { return '<option' + (t.action_type === x ? ' selected' : '') + '>' + x + '</option>'; }).join('');
+  var h2 = '<div class="card" style="max-width:860px"><div class="card-head"><h2>' + icon('edit', 17) + ' 编辑任务</h2></div><div class="card-body">' +
+    '<div class="field"><label>标题</label><input type="text" id="pe-title" value="' + esc(t.title) + '"></div>' +
+    '<div class="form-grid-3"><div class="field"><label>截止日期</label><input type="date" id="pe-due" value="' + esc(t.due_date || '') + '"></div>' +
+    '<div class="field"><label>对应动作类型</label><select id="pe-type">' + opts + '</select></div>' +
+    '<div class="field"><label>关键词</label><input type="text" id="pe-kw" value="' + esc(t.keyword || '') + '"></div></div>' +
+    '<div class="form-grid"><div class="field"><label>要求说明</label><input type="text" id="pe-req" value="' + esc(t.requirement || '') + '"></div>' +
+    '<div class="field"><label>建议动作（写进提醒邮件）</label><input type="text" id="pe-sug" value="' + esc(t.suggestion || '') + '"></div></div>' +
+    '<div class="flex gap-8"><button class="btn primary" onclick="App.savePoint(\'task\',' + t.id + ',' + year + ')">' + icon('check', 15) + ' 保存</button><a class="btn" href="' + href('points', { year: year }) + '">取消</a></div></div></div>';
+  return { title: '编辑任务', actions: '<a class="btn sm" href="' + href('points', { year: year }) + '">' + icon('left', 15) + ' 返回</a>', html: h2 };
+}
+
+/* =====================================================================
+   十、页面：手册挂接 / 告警中心 / 提醒邮件 / 系统设置
+   ===================================================================== */
+function pageAttach(year, preselect) {
+  var branches = sortedBranches();
+  var files = S.manual_files.filter(function (f) { return f.year === year; }).sort(function (a, b) { return b.id - a.id; });
+  var h = '<div class="card"><div class="card-head"><h2>' + icon('upload', 17) + ' 挂接支部手册</h2><span class="hint">只支持 .docx；同一支部同一年度重复上传会自动替换旧结果</span></div><div class="card-body">' +
+    '<div class="form-grid"><div class="field"><label>选择支部</label><select id="up-branch">' + branches.map(function (b) { return '<option value="' + b.id + '"' + (preselect === b.id ? ' selected' : '') + '>' + esc(b.name) + (b.secretary_name ? '（' + esc(b.secretary_name) + '）' : '') + '</option>'; }).join('') + '</select></div>' +
+    '<div class="field"><label>年度</label><input type="number" id="up-year" value="' + year + '"></div></div>' +
+    '<div class="dropzone" id="dz"><div class="dz-icon">' + icon('upload', 30) + '</div><div class="dz-main">把 .docx 文件拖到这里，或在下面选择文件</div><div class="dz-sub">文件只在本机浏览器里解析，不会上传到网络</div>' +
+    '<input type="file" id="up-file" accept=".docx"></div>' +
+    '<div class="mt-16"><button class="btn primary" id="up-btn" onclick="App.attachSubmit()">' + icon('check', 15) + ' 挂接并核查</button></div></div></div>';
+
+  h += '<div class="card"><div class="card-head"><h2>' + icon('folder', 17) + ' ' + year + ' 年度已挂接文件</h2><span class="hint">共 ' + files.length + ' 份</span></div><div class="card-body tight table-wrap">';
+  if (files.length) {
+    h += '<table class="table-min"><thead><tr><th style="width:200px">支部</th><th>文件名</th><th style="width:150px">挂接时间</th><th style="width:80px">状态</th><th style="width:200px">解析结果</th><th class="right" style="width:100px">操作</th></tr></thead><tbody>';
+    files.forEach(function (f) {
+      var b = null;
+      S.branches.forEach(function (x) { if (x.id === f.branch_id) b = x; });
+      h += '<tr><td><a class="row-link" href="' + href('branch/' + f.branch_id, { year: year }) + '">' + esc(b ? b.name : '（已删除）') + '</a></td><td>' + esc(f.file_name) + '</td><td class="small muted nowrap">' + esc(f.uploaded_at) + '</td><td><span class="pill ' + (f.parse_status === 'ok' ? 'green' : 'red') + '">' + (f.parse_status === 'ok' ? '成功' : '失败') + '</span></td><td class="small">' + esc(f.parse_detail || '') + '</td><td class="right"><button class="btn sm danger" onclick="App.deleteFile(' + f.id + ',' + year + ')">' + icon('trash', 14) + ' 移除</button></td></tr>';
+    });
+    h += '</tbody></table>';
+  } else {
+    h += '<div class="empty"><div class="e-icon">' + icon('inbox', 30) + '</div><div class="e-title">今年还没有挂接任何手册</div><div class="e-sub">在上面选支部、上传 Word 文件，系统会自动解析活动记录并逐项核查</div></div>';
+  }
+  h += '</div></div>';
+  return { title: '手册挂接<span class="sub">把支部书记交来的《党支部工作手册》Word 文件挂进来，自动解析并核查</span>', actions: '', html: h, dropzone: true };
+}
+
+function pageAlerts(year) {
+  var ids = computedIds(year);
+  var groups = [];
+  sortedBranches().forEach(function (b) {
+    if (!ids[b.id]) return;
+    var c = computeBranch(b.id, year);
+    var items = c.alerts.filter(function (a) { return !isResolved(year, b.id, a); });
+    if (items.length) groups.push({ branch: b, items: items });
+  });
+  var h = '';
+  if (groups.length) {
+    groups.forEach(function (g) {
+      h += '<div class="card"><div class="card-head"><h2><a href="' + href('branch/' + g.branch.id, { year: year }) + '">' + esc(g.branch.name) + '</a> <span class="pill red">' + g.items.length + ' 项逾期</span>' +
+        (g.branch.secretary_name ? ' <span class="hint">书记：' + esc(g.branch.secretary_name) + '</span>' : '') +
+        (!g.branch.secretary_email ? ' <span class="pill amber">缺书记邮箱</span>' : '') + '</h2>' +
+        '<div class="flex gap-8"><a class="btn sm primary" href="' + href('email/' + g.branch.id, { year: year }) + '">' + icon('mail', 14) + ' 发提醒邮件</a>' +
+        '<button class="btn sm" onclick="App.resolveBranch(' + g.branch.id + ',' + year + ')">' + icon('check', 14) + ' 全部标记已处理</button></div></div><div class="card-body tight">';
+      g.items.forEach(function (a) {
+        h += '<div class="todo-item"><span class="pill red">逾期</span><div class="ti-main"><div class="ti-title">' + esc(a.message) + '</div><div class="ti-sub">' + esc(a.period_label) + ' · ' + year + ' 年度</div></div>' +
+          '<button class="btn sm" onclick="App.resolveAlert(' + g.branch.id + ',' + year + ',\'' + a.rule_key + '\',\'' + encodeURIComponent(a.period_label) + '\')">' + icon('check', 14) + ' 已处理</button></div>';
+      });
+      h += '</div></div>';
+    });
+  } else {
+    h += '<div class="card"><div class="card-body"><div class="empty"><div class="e-icon">' + icon('check', 32) + '</div><div class="e-title">当前没有未处理的告警</div><div class="e-sub">各支部已到期的规定动作都完成了，或者告警已被标记为处理</div><div class="e-act"><a class="btn" href="' + href('overview', { year: year }) + '">' + icon('left', 15) + ' 回到概览</a></div></div></div></div>';
+  }
+  return { title: '告警中心<span class="sub">' + year + ' 年度 · 逾期未完成的事项，按支部归类</span>', actions: '', html: h };
+}
+
+function pageEmail(branchId, year) {
+  var b = null;
+  S.branches.forEach(function (x) { if (x.id === branchId) b = x; });
+  if (!b) return null;
+  var d = buildEmail(branchId, year);
+  var history = S.emails.filter(function (e) { return e.branch_id === branchId && e.year === year; }).sort(function (x, y) { return y.id - x.id; }).slice(0, 10);
+  var h = '<div class="notice info mb-16">' + icon('info', 16) + '<div>发邮件有两种方式：① 点「生成邮件文件（.eml）」，双击下载的文件即可在 Outlook / 本机邮箱客户端里打开并发送；② 点「复制正文」，粘贴到任意邮箱里发送。</div></div>';
+  h += '<div class="mail-layout"><div class="card"><div class="card-head"><h2>' + icon('edit', 17) + ' 编辑邮件</h2><span class="hint">内容已按该支部具体缺什么自动生成，可随意修改</span></div><div class="card-body">' +
+    '<div class="field"><label>收件人（支部书记邮箱）</label><input type="text" id="to" value="' + esc(d.to_email) + '" placeholder="如：wangml@tju.edu.cn">' +
+    (d.to_email ? '' : '<div class="tip">这个支部还没填书记邮箱，可以在这里临时填，或到 <a href="' + href('branch-edit/' + branchId, { year: year }) + '">编辑支部</a> 里补上。</div>') + '</div>' +
+    '<div class="field"><label>主题</label><input type="text" id="subject" value="' + esc(d.subject) + '"></div>' +
+    '<div class="field"><label>正文</label><textarea id="body" rows="18">' + esc(d.body) + '</textarea></div>' +
+    '<div class="flex gap-8" style="flex-wrap:wrap"><button class="btn primary" onclick="App.sendEmail(' + branchId + ',' + year + ')">' + icon('send', 15) + ' 生成邮件文件（.eml）</button>' +
+    '<button class="btn" onclick="App.saveDraft(' + branchId + ',' + year + ')">' + icon('file', 15) + ' 存为草稿</button>' +
+    '<button class="btn" onclick="App.copyBody()">' + icon('copy', 15) + ' 复制正文</button>' +
+    '<span class="muted small">共指出 ' + d.item_count + ' 项逾期' + (d.soon_count ? '，另有 ' + d.soon_count + ' 项提前提醒' : '') + '</span></div>' +
+    '</div></div><div>' +
+    '<div class="card"><div class="card-head"><h2>' + icon('eye', 17) + ' 预览</h2><span class="hint">所见即所得</span></div><div class="card-body">' +
+    '<div class="mail-head"><div class="mh-subject" id="pv-subject">' + esc(d.subject) + '</div><div class="mh-meta">收件人：<span id="pv-to">' + esc(d.to_email || '（未填）') + '</span></div></div>' +
+    '<div class="mail-preview" id="pv-body" style="border:none;box-shadow:none;padding:0;max-height:none">' + esc(d.body) + '</div></div></div>';
+  if (history.length) {
+    h += '<div class="card"><div class="card-head"><h2>' + icon('clock', 17) + ' 发送记录</h2></div><div class="card-body tight table-wrap"><table><thead><tr><th>时间</th><th>收件人</th><th style="width:80px">状态</th></tr></thead><tbody>';
+    history.forEach(function (x) {
+      h += '<tr><td class="small muted nowrap">' + esc(x.sent_at || x.created_at) + '</td><td class="small">' + esc(x.to_email || '（未填）') + '</td><td><span class="pill ' + (x.status === 'sent' ? 'green' : 'gray') + '">' + (x.status === 'sent' ? '已发' : '草稿') + '</span></td></tr>';
+    });
+    h += '</tbody></table></div></div>';
+  }
+  h += '</div></div>';
+  return { title: '提醒邮件<span class="sub">' + esc(b.name) + ' · ' + year + ' 年度</span>', actions: '<a class="btn sm" href="' + href('branch/' + branchId, { year: year }) + '">' + icon('left', 15) + ' 返回支部</a>', html: h, bindEmail: true };
+}
+
+function pageSettings(year) {
+  var rules = S.rules.slice().sort(function (a, b) { return a.sort - b.sort; });
+  var hasSample = S.branches.some(function (b) { return b.code === 'SAMPLE'; });
+  var h = '<div class="card" style="max-width:900px"><div class="card-head"><h2>' + icon('list', 17) + ' 核查规则</h2><span class="hint">来自大红本的频次要求；个别支部情况特殊时，可以在这里关掉某一项</span></div><div class="card-body tight">' +
+    '<table><thead><tr><th style="width:70px">启用</th><th style="width:180px">规定动作</th><th style="width:100px">频率</th><th style="width:110px">要求次数</th><th>说明</th></tr></thead><tbody>';
+  rules.forEach(function (r) {
+    h += '<tr><td><input type="checkbox" id="re-' + r.key + '" style="width:auto" ' + (r.enabled ? 'checked' : '') + '></td><td><b>' + esc(r.name) + '</b></td><td>' + ({ month: '每月', quarter: '每季度', year: '每年' }[r.unit] || r.unit) + '</td><td><input type="number" id="rm-' + r.key + '" value="' + r.min_count + '" min="1" max="12" style="max-width:80px"></td><td class="small muted">' + esc(r.note || '') + '</td></tr>';
+  });
+  h += '</tbody></table><div class="card-body"><button class="btn primary" onclick="App.saveRules(' + year + ')">' + icon('check', 15) + ' 保存并按新规则重算</button><span class="muted small" style="margin-left:10px">改完会立即按新规则重算所有已提交手册的支部</span></div></div></div>';
+
+  h += '<div class="card" style="max-width:900px"><div class="card-head"><h2>' + icon('send', 17) + ' 邮件署名</h2><span class="hint">写进邮件文件（.eml）的发件人</span></div><div class="card-body">' +
+    '<div class="form-grid"><div class="field"><label>发件人显示名</label><input type="text" id="st-name" value="' + esc(S.settings.sender_name || '') + '" placeholder="如：化工学院党委组织员"></div>' +
+    '<div class="field"><label>发件邮箱（可空）</label><input type="text" id="st-email" value="' + esc(S.settings.sender_email || '') + '" placeholder="如：zuzhiyuan@tju.edu.cn"></div></div>' +
+    '<button class="btn primary" onclick="App.saveSender()">' + icon('check', 15) + ' 保存</button></div></div>';
+
+  h += '<div class="card" style="max-width:900px"><div class="card-head"><h2>' + icon('folder', 17) + ' 数据维护</h2></div><div class="card-body">' +
+    '<div class="notice info mb-12">' + icon('info', 16) + '<div>这个单文件版的所有数据只保存在<b>这台电脑的浏览器</b>里，不会上传网络。换电脑、清理浏览器数据或换浏览器之前，请先点「导出备份」，到新电脑后再「导入备份」。</div></div>' +
+    '<div class="flex gap-8" style="flex-wrap:wrap">' +
+    '<button class="btn" onclick="App.exportBackup()">' + icon('download', 15) + ' 导出备份（.json）</button>' +
+    '<label class="btn" style="cursor:pointer">' + icon('upload', 15) + ' 导入备份<input type="file" accept=".json,application/json" style="display:none" onchange="App.importBackup(this)"></label>' +
+    (hasSample ? '<button class="btn danger" onclick="App.removeSample(' + year + ')">' + icon('trash', 15) + ' 删除“样例演示”支部</button>' : (SAMPLE_DATA ? '<button class="btn" onclick="App.loadSample()">' + icon('plus', 15) + ' 载入演示样例（机关党支部样例手册）</button>' : '')) +
+    '<button class="btn danger" onclick="App.resetAll()">' + icon('refresh', 15) + ' 清空重来（只保留 8 个教师支部）</button>' +
+    '</div><div class="small muted mt-12">演示样例是《化工学院机关党支部》手册的核查结果，仅供试用查看效果；正式使用时可以删掉。</div></div></div>';
+
+  h += '<div class="card" style="max-width:900px"><div class="card-head"><h2>' + icon('info', 17) + ' 使用说明</h2></div><div class="card-body"><div class="small" style="line-height:1.9;color:var(--ink-2)">' +
+    '<b>1. 录入要点与任务</b>：把党委工作要点、有截止日期的任务清单记下来，它们是核查的标准。<br>' +
+    '<b>2. 挂接手册</b>：把支部书记交来的《党支部工作手册》.docx 拖进「手册挂接」，系统自动解析活动记录（党员大会、支委会、党课、组织生活等）并逐项核查。<br>' +
+    '<b>3. 看自查表</b>：在「支部管理」点开任一支部，按“规定动作 × 月份”看哪个月缺什么；概览页看全院情况和本月该盯的事项。<br>' +
+    '<b>4. 发提醒邮件</b>：在「告警中心」或支部页点“提醒”，系统按该支部具体缺口自动写好邮件（指出不足 + 建议动作），可生成 .eml 文件或复制正文发送。<br>' +
+    '<b>提示</b>：8 个教师支部名称、书记姓名、邮箱可在「支部管理」里逐个修改；本页面由浏览器直接打开，双击即可使用。' +
+    '</div></div></div>';
+  return { title: '系统设置<span class="sub">核查规则 · 邮件署名 · 数据维护</span>', actions: '', html: h };
+}
+
+/* =====================================================================
+   十一、路由入口
+   ===================================================================== */
+var LAST_YEAR = new Date().getFullYear();
+function route() {
+  var ph = parseHash();
+  var path = ph.path, params = ph.params;
+  var year = yearOf(params);
+  LAST_YEAR = year;
+  var seg = path.split('/');
+  var page = seg[0] || 'overview';
+  var res = null;
+  if (page === 'overview') res = pageOverview(year);
+  else if (page === 'branches') res = pageBranches(year);
+  else if (page === 'branch') res = pageBranch(parseInt(seg[1], 10), year, params.tab);
+  else if (page === 'branch-edit') res = pageBranchEdit(parseInt(seg[1], 10), year);
+  else if (page === 'points') res = pagePoints(year);
+  else if (page === 'points-edit') res = pagePointsEdit(seg[1], parseInt(seg[2], 10), year);
+  else if (page === 'attach') res = pageAttach(year, params.branch_id ? parseInt(params.branch_id, 10) : null);
+  else if (page === 'alerts') res = pageAlerts(year);
+  else if (page === 'email') res = pageEmail(parseInt(seg[1], 10), year);
+  else if (page === 'settings') res = pageSettings(year);
+  if (!res) {
+    flash('没有找到这个页面，已回到概览', 'error');
+    location.hash = href('overview', { year: year });
+    return;
+  }
+  var nav = kpis(year).alerts;
+  $('sidebar').innerHTML = sidebarHtml(page, year, nav);
+  $('topbar').innerHTML = topbarHtml(res.title, res.actions, year);
+  var flashes = FLASH; FLASH = [];
+  $('view').innerHTML = flashHtml(flashes) + res.html;
+  if (res.bindEmail) bindEmailPreview();
+  if (res.dropzone) bindDropzone();
+  window.scrollTo(0, 0);
+}
+function bindEmailPreview() {
+  var body = $('body'), subj = $('subject'), to = $('to');
+  if (!body) return;
+  function sync() {
+    $('pv-body').textContent = body.value;
+    $('pv-subject').textContent = subj.value;
+    $('pv-to').textContent = to.value || '（未填）';
+  }
+  [body, subj, to].forEach(function (el) { el.addEventListener('input', sync); });
+}
+function bindDropzone() {
+  var dz = $('dz'), fi = $('up-file');
+  if (!dz || !fi) return;
+  ['dragenter', 'dragover'].forEach(function (ev) { dz.addEventListener(ev, function (e) { e.preventDefault(); dz.classList.add('dragover'); }); });
+  ['dragleave', 'drop'].forEach(function (ev) { dz.addEventListener(ev, function (e) { e.preventDefault(); dz.classList.remove('dragover'); }); });
+  dz.addEventListener('drop', function (e) { if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) fi.files = e.dataTransfer.files; });
+}
+
+/* =====================================================================
+   十二、交互动作
+   ===================================================================== */
+var App = {};
+
+App.yearShift = function (delta) {
+  var ph = parseHash();
+  var y = yearOf(ph.params) + delta;
+  ph.params.year = y;
+  go(href(ph.path, ph.params));
+  return false;
+};
+App.recompute = function (year) {
+  var ids = computedIds(year);
+  var n = 0;
+  Object.keys(ids).forEach(function (k) { if (ids[k] && S.branches.some(function (b) { return b.id === Number(k); })) n++; });
+  flash('已重新核查 ' + n + ' 个已提交手册的支部（' + year + ' 年度）', 'success');
+  go(href('overview', { year: year }));
+};
+App.recomputeBranch = function (id, year) {
+  var c = computeBranch(id, year);
+  var passed = 0, overdue = 0;
+  c.rows.forEach(function (r) { if (r.status === '达标') passed++; if (r.status === '逾期') overdue++; });
+  flash('已重新核查：达标 ' + passed + '/' + c.rows.length + '，逾期 ' + overdue, 'success');
+  go(href('branch/' + id, { year: year, tab: 'checks' }));
+};
+
+/* ---- CSV 导出 ---- */
+App.exportBranchCSV = function (id, year) {
+  var b = null;
+  S.branches.forEach(function (x) { if (x.id === id) b = x; });
+  var rows = [['支部', '年度', '检查项', '周期', '状态', '完成次数', '说明']];
+  computeBranch(id, year).rows.forEach(function (r) { rows.push([b.name, year, r.name, r.period_label, r.status, r.count, r.evidence]); });
+  downloadCSV(b.name + '_' + year + '_自查表.csv', rows);
+};
+App.exportOverviewCSV = function (year) {
+  var rows = [['支部', '书记', '邮箱', '提交文件数', '最近提交', '核查项', '达标', '逾期', '进行中', '达标率%', '未处理告警']];
+  branchesOverview(year).forEach(function (r) {
+    var b = r.branch;
+    rows.push([b.name, b.secretary_name || '', b.secretary_email || '', r.files, r.last_at || '', r.total, r.passed, r.overdue, r.ongoing, r.rate != null ? r.rate : '', r.alerts]);
+  });
+  downloadCSV(year + '年度支部核查总览.csv', rows);
+};
+
+/* ---- 支部 ---- */
+App.addBranch = function () {
+  var name = $('nb-name').value.trim();
+  if (!name) { flash('请填写支部名称', 'error'); route(); return; }
+  var maxSort = 0;
+  S.branches.forEach(function (b) { if ((b.sort || 0) > maxSort) maxSort = b.sort; });
+  S.branches.push({ id: nextId(S.branches), name: name, code: $('nb-code').value.trim(), secretary_name: $('nb-sec').value.trim(), secretary_email: $('nb-mail').value.trim(), has_group: $('nb-group').checked ? 1 : 0, sort: maxSort + 1 });
+  save();
+  flash('已新增支部', 'success');
+  go(href('branches', { year: LAST_YEAR }));
+};
+App.saveBranch = function (id, year) {
+  var b = null;
+  S.branches.forEach(function (x) { if (x.id === id) b = x; });
+  if (!b) return;
+  var name = $('eb-name').value.trim();
+  if (!name) { flash('支部名称不能为空', 'error'); route(); return; }
+  b.name = name; b.code = $('eb-code').value.trim();
+  b.secretary_name = $('eb-sec').value.trim(); b.secretary_email = $('eb-mail').value.trim();
+  b.has_group = $('eb-group').checked ? 1 : 0;
+  save();
+  flash('支部信息已保存', 'success');
+  go(href('branch/' + id, { year: year }));
+};
+App.deleteBranch = function (id, year) {
+  var b = null;
+  S.branches.forEach(function (x) { if (x.id === id) b = x; });
+  if (!b) return;
+  if (!confirm('确认删除「' + b.name + '」？该支部的手册、活动记录和邮件记录都会一起删除。')) return;
+  S.branches = S.branches.filter(function (x) { return x.id !== id; });
+  ['activities', 'manual_files', 'emails'].forEach(function (k) {
+    S[k] = S[k].filter(function (x) { return x.branch_id !== id; });
+  });
+  save();
+  flash('支部已删除', 'success');
+  go(href('branches', { year: year }));
+};
+
+/* ---- 要点与任务 ---- */
+App.switchKind = function (v) {
+  $('task-fields').style.display = (v === 'task') ? '' : 'none';
+  $('wp-fields').style.display = (v === 'work_point') ? '' : 'none';
+};
+App.addPoint = function (year) {
+  var kindEl = document.querySelector('input[name="kind"]:checked');
+  var kind = kindEl ? kindEl.value : 'task';
+  var title = $('pt-title').value.trim();
+  if (!title) { flash('请填写标题', 'error'); route(); return; }
+  if (kind === 'work_point') {
+    S.work_points.push({ id: nextId(S.work_points), year: year, title: title, content: $('pt-content').value.trim(), created_at: nowStr() });
+  } else {
+    S.task_items.push({ id: nextId(S.task_items), year: year, title: title, requirement: $('pt-req').value.trim(), due_date: $('pt-due').value || '', scope: 'all', action_type: $('pt-type').value || '', keyword: $('pt-kw').value.trim(), suggestion: $('pt-sug').value.trim(), created_at: nowStr() });
+  }
+  save();
+  flash('已保存，并已同步刷新各支部核查结果', 'success');
+  go(href('points', { year: year }));
+};
+App.savePoint = function (kind, pid, year) {
+  if (kind === 'work_point') {
+    S.work_points.forEach(function (w) {
+      if (w.id === pid) { w.title = $('pe-title').value.trim(); w.content = $('pe-content').value.trim(); }
+    });
+  } else {
+    S.task_items.forEach(function (t) {
+      if (t.id === pid) {
+        t.title = $('pe-title').value.trim(); t.due_date = $('pe-due').value || '';
+        t.action_type = $('pe-type').value || ''; t.keyword = $('pe-kw').value.trim();
+        t.requirement = $('pe-req').value.trim(); t.suggestion = $('pe-sug').value.trim();
+      }
+    });
+  }
+  save();
+  flash('已修改，并已同步刷新核查结果', 'success');
+  go(href('points', { year: year }));
+};
+App.deletePoint = function (kind, pid, year) {
+  if (!confirm('确认删除这条' + (kind === 'work_point' ? '要点' : '任务') + '？')) return;
+  if (kind === 'work_point') S.work_points = S.work_points.filter(function (w) { return w.id !== pid; });
+  else S.task_items = S.task_items.filter(function (t) { return t.id !== pid; });
+  save();
+  flash('已删除，并已同步刷新核查结果', 'success');
+  go(href('points', { year: year }));
+};
+
+/* ---- 手册挂接 ---- */
+App.attachSubmit = function (fixedBranch, fixedYear) {
+  var branchId = fixedBranch || parseInt($('up-branch').value, 10);
+  var year = fixedYear || parseInt($('up-year').value, 10) || LAST_YEAR;
+  var fi = $('up-file');
+  var file = fi && fi.files && fi.files[0];
+  if (!branchId) { flash('请先选择支部', 'error'); route(); return; }
+  if (!file) { flash('请选择要挂接的 .docx 文件', 'error'); route(); return; }
+  if (!/\.docx$/i.test(file.name)) { flash('目前只支持 Word(.docx) 格式的大红本', 'error'); route(); return; }
+  var btn = $('up-btn');
+  if (btn) { btn.disabled = true; btn.textContent = '正在解析…'; }
+  var branchYear = year;
+  file.arrayBuffer().then(function (buf) {
+    return parseDocxBuffer(buf, branchYear);
+  }).then(function (res) {
+    S.activities = S.activities.filter(function (a) { return !(a.branch_id === branchId && a.year === branchYear); });
+    var actId = nextId(S.activities);
+    res.activities.forEach(function (a) {
+      S.activities.push({ id: actId++, branch_id: branchId, year: branchYear, file_id: null, type: a.type, act_date: a.act_date, act_year: a.act_year, act_month: a.act_month, place: a.place, host: a.host, recorder: a.recorder, should_num: a.should_num, actual_num: a.actual_num, topic: a.topic, speaker: a.speaker, attendees: a.attendees, leave_note: a.leave_note, body: a.body });
+    });
+    S.manual_files.push({ id: nextId(S.manual_files), branch_id: branchId, year: branchYear, file_name: file.name, uploaded_at: nowStr(), parse_status: 'ok', parse_detail: '解析成功：活动 ' + res.activities.length + ' 条、党员 ' + res.members.length + ' 名', member_count: res.members.length });
+    save();
+    var c = computeBranch(branchId, branchYear);
+    var passed = 0, overdue = 0;
+    c.rows.forEach(function (r) { if (r.status === '达标') passed++; if (r.status === '逾期') overdue++; });
+    flash('《' + file.name + '》挂接成功：解析出活动 ' + res.activities.length + ' 条、党员 ' + res.members.length + ' 名；核查 ' + c.rows.length + ' 项，达标 ' + passed + '，逾期 ' + overdue, 'success');
+    go(href('branch/' + branchId, { year: branchYear, tab: 'checks' }));
+  }).catch(function (err) {
+    S.manual_files.push({ id: nextId(S.manual_files), branch_id: branchId, year: branchYear, file_name: file.name, uploaded_at: nowStr(), parse_status: 'error', parse_detail: '解析失败：' + (err && err.message ? err.message : err), member_count: null });
+    save();
+    flash('解析失败：' + (err && err.message ? err.message : err), 'error');
+    go(href('attach', { year: branchYear }));
+  });
+};
+App.deleteFile = function (fid, year) {
+  var f = null;
+  S.manual_files.forEach(function (x) { if (x.id === fid) f = x; });
+  if (!f) return;
+  if (!confirm('确认移除这份手册？该支部本年度的解析和核查结果会一起清空。')) return;
+  S.manual_files = S.manual_files.filter(function (x) { return x.id !== fid; });
+  var left = S.manual_files.filter(function (x) { return x.branch_id === f.branch_id && x.year === f.year; }).length;
+  if (!left) S.activities = S.activities.filter(function (a) { return !(a.branch_id === f.branch_id && a.year === f.year); });
+  save();
+  flash('已移除《' + f.file_name + '》', 'success');
+  go(href('branch/' + f.branch_id, { year: year, tab: 'files' }));
+};
+
+/* ---- 告警 ---- */
+App.resolveAlert = function (branchId, year, ruleKey, encPeriod) {
+  var a = { rule_key: ruleKey, period_label: decodeURIComponent(encPeriod) };
+  var k = alertKey(year, branchId, a);
+  if (S.resolved.indexOf(k) < 0) S.resolved.push(k);
+  save();
+  flash('已标记为处理', 'success');
+  go(href('alerts', { year: year }));
+};
+App.resolveBranch = function (branchId, year) {
+  if (!confirm('确认把该支部的告警全部标记为已处理？')) return;
+  computeBranch(branchId, year).alerts.forEach(function (a) {
+    var k = alertKey(year, branchId, a);
+    if (S.resolved.indexOf(k) < 0) S.resolved.push(k);
+  });
+  save();
+  flash('该支部告警已全部标记为处理', 'success');
+  go(href('alerts', { year: year }));
+};
+
+/* ---- 邮件 ---- */
+App.sendEmail = function (branchId, year) {
+  var to = $('to').value.trim(), subject = $('subject').value, body = $('body').value;
+  if (!to) { flash('还没有收件人邮箱：请先填写书记邮箱，或到「编辑支部」补上', 'error'); route(); return; }
+  if (!confirm('将生成邮件文件（.eml）并下载。\n双击下载的文件，即可在本机邮件客户端（Outlook 等）里打开并发送。\n\n现在生成吗？')) return;
+  var b = null;
+  S.branches.forEach(function (x) { if (x.id === branchId) b = x; });
+  var eml = buildEml({ to: to, subject: subject, body: body });
+  downloadFile(b.name + '_提醒邮件_' + year + '.eml', eml, 'message/rfc822');
+  S.emails.push({ id: nextId(S.emails), branch_id: branchId, year: year, to_email: to, subject: subject, body: body, status: 'sent', created_at: nowStr(), sent_at: nowStr() });
+  if (b && !b.secretary_email) b.secretary_email = to;
+  save();
+  flash('邮件文件已生成并下载，同时记为“已发送”。双击下载的 .eml 文件即可在本机邮箱中打开并发送。', 'success');
+  go(href('email/' + branchId, { year: year }));
+};
+App.saveDraft = function (branchId, year) {
+  var to = $('to').value.trim(), subject = $('subject').value, body = $('body').value;
+  S.emails.push({ id: nextId(S.emails), branch_id: branchId, year: year, to_email: to, subject: subject, body: body, status: 'draft', created_at: nowStr(), sent_at: null });
+  save();
+  flash('已存为草稿，可在「邮件记录」里查看', 'success');
+  go(href('email/' + branchId, { year: year }));
+};
+App.copyBody = function () { copyText($('body').value, '已复制邮件正文'); };
+
+/* ---- 设置 ---- */
+App.saveRules = function (year) {
+  S.rules.forEach(function (r) {
+    var cb = $('re-' + r.key), num = $('rm-' + r.key);
+    if (cb) r.enabled = cb.checked ? 1 : 0;
+    if (num) { var v = parseInt(num.value, 10); if (v >= 1) r.min_count = v; }
+  });
+  save();
+  flash('核查规则已更新，并已按新规则重算', 'success');
+  go(href('settings', { year: year }));
+};
+App.saveSender = function () {
+  S.settings.sender_name = $('st-name').value.trim();
+  S.settings.sender_email = $('st-email').value.trim();
+  save();
+  flash('邮件署名已保存', 'success');
+  go(href('settings', { year: LAST_YEAR }));
+};
+App.exportBackup = function () {
+  var data = JSON.stringify(S);
+  downloadFile('核查工作台备份_' + todayStr() + '.json', data, 'application/json;charset=utf-8');
+  flash('备份已导出。到另一台电脑打开本页面，在「系统设置 → 导入备份」里选这个文件即可恢复。', 'success');
+  route();
+};
+App.importBackup = function (input) {
+  var file = input.files && input.files[0];
+  if (!file) return;
+  file.text().then(function (txt) {
+    var st = JSON.parse(txt);
+    if (!st || !Array.isArray(st.branches)) throw new Error('文件内容不是本系统的备份');
+    var base = initialState();
+    S = Object.assign(base, st);
+    if (!S.settings) S.settings = base.settings;
+    if (!Array.isArray(S.resolved)) S.resolved = [];
+    if (!Array.isArray(S.rules) || !S.rules.length) S.rules = base.rules;
+    save();
+    flash('备份已导入：' + S.branches.length + ' 个支部、' + S.activities.length + ' 条活动记录', 'success');
+    go(href('overview', { year: LAST_YEAR }));
+  }).catch(function (e) {
+    flash('导入失败：' + (e && e.message ? e.message : e), 'error');
+    route();
+  });
+};
+App.loadSample = function () {
+  if (!SAMPLE_DATA) { flash('没有可用的样例数据', 'error'); route(); return; }
+  if (S.branches.some(function (b) { return b.code === 'SAMPLE'; })) { flash('样例支部已经存在', 'info'); go(href('overview', { year: 2026 })); return; }
+  var maxSort = 0;
+  S.branches.forEach(function (b) { if ((b.sort || 0) > maxSort) maxSort = b.sort; });
+  var bid = nextId(S.branches);
+  S.branches.push({ id: bid, name: SAMPLE_DATA.branch.name, code: 'SAMPLE', secretary_name: SAMPLE_DATA.branch.secretary_name, secretary_email: SAMPLE_DATA.branch.secretary_email || '', has_group: 0, sort: maxSort + 1 });
+  var year = SAMPLE_DATA.year || 2026;
+  var actId = nextId(S.activities);
+  SAMPLE_DATA.activities.forEach(function (a) {
+    S.activities.push(Object.assign({ id: actId++, branch_id: bid, year: year, file_id: null }, a));
+  });
+  S.manual_files.push({ id: nextId(S.manual_files), branch_id: bid, year: year, file_name: SAMPLE_DATA.file_name, uploaded_at: nowStr(), parse_status: 'ok', parse_detail: '解析成功：活动 ' + SAMPLE_DATA.activities.length + ' 条、党员 ' + (SAMPLE_DATA.member_count || 0) + ' 名', member_count: SAMPLE_DATA.member_count || 0 });
+  (SAMPLE_DATA.work_points || []).forEach(function (w) {
+    if (!S.work_points.some(function (x) { return x.year === w.year && x.title === w.title; })) {
+      S.work_points.push({ id: nextId(S.work_points), year: w.year, title: w.title, content: w.content, created_at: nowStr() });
+    }
+  });
+  (SAMPLE_DATA.task_items || []).forEach(function (t) {
+    if (!S.task_items.some(function (x) { return x.year === t.year && x.title === t.title; })) {
+      S.task_items.push({ id: nextId(S.task_items), year: t.year, title: t.title, requirement: t.requirement, due_date: t.due_date, scope: 'all', action_type: t.action_type, keyword: t.keyword, suggestion: t.suggestion, created_at: nowStr() });
+    }
+  });
+  save();
+  var c = computeBranch(bid, year);
+  var passed = 0, overdue = 0;
+  c.rows.forEach(function (r) { if (r.status === '达标') passed++; if (r.status === '逾期') overdue++; });
+  flash('已载入演示样例（机关党支部）：解析活动 ' + SAMPLE_DATA.activities.length + ' 条；核查 ' + c.rows.length + ' 项，达标 ' + passed + '，逾期 ' + overdue, 'success');
+  go(href('overview', { year: year }));
+};
+App.removeSample = function (year) {
+  if (!confirm('确认删除“样例演示”支部及其全部数据？')) return;
+  var ids = S.branches.filter(function (b) { return b.code === 'SAMPLE'; }).map(function (b) { return b.id; });
+  S.branches = S.branches.filter(function (b) { return ids.indexOf(b.id) < 0; });
+  ['activities', 'manual_files', 'emails'].forEach(function (k) {
+    S[k] = S[k].filter(function (x) { return ids.indexOf(x.branch_id) < 0; });
+  });
+  save();
+  flash(ids.length ? '已删除“样例演示”支部' : '没有找到样例演示支部', ids.length ? 'success' : 'info');
+  go(href('settings', { year: year }));
+};
+App.resetAll = function () {
+  if (!confirm('确认清空所有数据并恢复到初始状态（只保留 8 个教师支部、7 条核查规则）？此操作不可撤销，建议先导出备份。')) return;
+  S = initialState();
+  save();
+  flash('已清空并恢复到初始状态', 'success');
+  go(href('overview', { year: new Date().getFullYear() }));
+};
+
+/* ---------- 启动 ---------- */
+window.addEventListener('hashchange', route);
+route();
+</script>
+</body>
+</html>

@@ -1,0 +1,187 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+
+{% block page_title %}概览看板<span class="sub">{{ year }} 年度 · 各支部《党支部工作手册》核查情况</span>{% endblock %}
+
+{% block page_actions %}
+<a class="btn sm" href="{{ url_for('overview_export', year=year) }}">{{ icon('download', 15) }} 导出总览</a>
+<a class="btn sm primary" href="{{ url_for('recompute', year=year) }}">{{ icon('refresh', 15) }} 重新核查</a>
+{% endblock %}
+
+{% block content %}
+<div class="kpi-grid">
+  <div class="kpi">
+    <div class="k-label">{{ icon('users', 15) }} 支部总数</div>
+    <div class="k-value num">{{ kpi.branches }}</div>
+    <div class="k-sub">已提交手册 {{ kpi.with_files }} 个</div>
+  </div>
+  <div class="kpi {{ 'green' if kpi.rate is not none and kpi.rate >= 80 else '' }}">
+    <div class="k-label">{{ icon('chart', 15) }} 整体达标率</div>
+    <div class="k-value num">{% if kpi.rate is not none %}{{ kpi.rate }}%{% else %}—{% endif %}</div>
+    <div class="k-sub">达标 {{ kpi.passed }} / 共 {{ kpi.total }} 项</div>
+  </div>
+  <div class="kpi {{ 'red' if kpi.overdue else '' }}">
+    <div class="k-label">{{ icon('alert', 15) }} 逾期项</div>
+    <div class="k-value num">{{ kpi.overdue }}</div>
+    <div class="k-sub">周期已过未完成</div>
+  </div>
+  <div class="kpi {{ 'red' if kpi.alerts else '' }}">
+    <div class="k-label">{{ icon('bell', 15) }} 待处理告警</div>
+    <div class="k-value num">{{ kpi.alerts }}</div>
+    <div class="k-sub"><a href="{{ url_for('alerts', year=year) }}">去处理 →</a></div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-head">
+    <h2>{{ icon('users', 17) }} 支部核查一览</h2>
+    <span class="hint">点支部名可看逐项自查表</span>
+  </div>
+  <div class="card-body tight table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>支部</th>
+          <th>书记</th>
+          <th class="center" style="width:110px">手册</th>
+          <th style="width:210px">达标情况</th>
+          <th class="center" style="width:70px">逾期</th>
+          <th class="right" style="width:160px">操作</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in rows %}
+        {% set b = r.branch %}
+        <tr>
+          <td>
+            <a class="row-link nowrap" href="{{ url_for('branch_detail', branch_id=b.id, year=year) }}">{{ b.name }}</a>
+            {% if b.code %}<span class="muted small">　{{ b.code }}</span>{% endif %}
+          </td>
+          <td>
+            {% if b.secretary_name %}{{ b.secretary_name }}
+              {% if not b.secretary_email %}<span class="pill amber" title="没有邮箱，发不了提醒邮件">缺邮箱</span>{% endif %}
+            {% else %}<span class="muted">未填</span>{% endif %}
+          </td>
+          <td class="center">
+            {% if r.files %}
+              <span class="pill blue">{{ r.files }} 份</span>
+              {% if r.last_at %}<div class="small muted nowrap" style="margin-top:3px">{{ r.last_at[5:16] }}</div>{% endif %}
+            {% else %}<span class="pill gray">未提交</span>{% endif %}
+          </td>
+          <td>
+            {% if r.checked %}
+              <div class="flex gap-8">
+                <div class="progress {{ 'red' if r.rate < 50 else ('amber' if r.rate < 80 else '') }}" style="flex:1">
+                  <i style="width: {{ r.rate }}%"></i>
+                </div>
+                <span class="num small nowrap">{{ r.passed }}/{{ r.total }}　{{ r.rate }}%</span>
+              </div>
+            {% else %}<span class="muted small">尚未核查</span>{% endif %}
+          </td>
+          <td class="center">{% if r.overdue %}<span class="pill red">{{ r.overdue }}</span>{% elif r.checked %}<span class="pill green">0</span>{% else %}<span class="muted">—</span>{% endif %}</td>
+          <td class="right nowrap">
+            <a class="btn sm" href="{{ url_for('branch_detail', branch_id=b.id, year=year) }}">{{ icon('eye', 14) }} 详情</a>
+            {% if r.checked %}
+            <a class="btn sm" href="{{ url_for('email_preview', branch_id=b.id, year=year) }}">{{ icon('mail', 14) }} 提醒</a>
+            {% else %}
+            <a class="btn sm" href="{{ url_for('attach', year=year, branch_id=b.id) }}">{{ icon('upload', 14) }} 挂接</a>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-head">
+    <h2>{{ icon('clock', 17) }} 本月该盯的事项</h2>
+    <span class="hint">本月 / 本季度 / 本年尚未完成的事项，用来提前提醒</span>
+  </div>
+  <div class="card-body tight">
+    {% if year != today[:4]|int %}
+      <div class="card-body"><div class="notice info">{{ icon('info', 16) }} <div>当前查看的是 {{ year }} 年度，不是今年，所以没有“本月催办”清单。切回今年即可查看。</div></div></div>
+    {% elif todo %}
+      {% for t in todo %}
+      <div class="todo-item">
+        <span class="pill {{ t.cls }}">{{ t.status }}</span>
+        <div class="ti-main">
+          <div class="ti-title">
+            <a href="{{ url_for('branch_detail', branch_id=t.branch_id, year=year) }}">{{ t.branch_name }}</a>
+            <span class="muted">·</span> {{ t.name }}
+          </div>
+          <div class="ti-sub">{{ t.period_label }}：{{ t.evidence }}{% if t.secretary_name %}　书记：{{ t.secretary_name }}{% endif %}</div>
+        </div>
+        <a class="btn sm" href="{{ url_for('email_preview', branch_id=t.branch_id, year=year) }}">{{ icon('mail', 14) }} 发提醒</a>
+      </div>
+      {% endfor %}
+    {% else %}
+      <div class="empty">
+        <div class="e-icon">{{ icon('check', 30) }}</div>
+        <div class="e-title">本月没有需要催办的事项</div>
+        <div class="e-sub">已提交手册的支部，本月该做的规定动作都做了</div>
+      </div>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-head">
+    <h2>{{ icon('calendar', 17) }} 月度缺口热力图</h2>
+    <span class="hint">数字 = 该月逾期项数（只统计按月考核的规定动作）</span>
+  </div>
+  <div class="card-body tight table-wrap">
+    <table class="heat-table">
+      <thead>
+        <tr>
+          <th style="width:168px">支部</th>
+          {% for m in range(1, 13) %}<th class="m">{{ m }}月</th>{% endfor %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in rows %}
+        {% if r.checked %}
+        <tr>
+          <td><a class="row-link" href="{{ url_for('branch_detail', branch_id=r.branch.id, year=year) }}">{{ r.branch.name }}</a></td>
+          {% for m in range(1, 13) %}
+            {% set c = heat.get(r.branch.id, {}).get(m, 0) %}
+            <td class="h {{ 'h0' if c == 0 else ('h1' if c == 1 else ('h2' if c == 2 else 'h3')) }}"
+                title="{{ r.branch.name }} {{ m }}月：逾期 {{ c }} 项">{{ c if c else '·' }}</td>
+          {% endfor %}
+        </tr>
+        {% endif %}
+        {% endfor %}
+      </tbody>
+    </table>
+    {% if not rows|selectattr('checked')|list %}
+    <div class="empty">
+      <div class="e-icon">{{ icon('inbox', 30) }}</div>
+      <div class="e-title">还没有支部提交手册</div>
+      <div class="e-sub">到「手册挂接」上传支部大红本（.docx），系统会自动解析并核查</div>
+      <div class="e-act"><a class="btn primary" href="{{ url_for('attach', year=year) }}">{{ icon('upload', 15) }} 去挂接</a></div>
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-head">
+    <h2>{{ icon('list', 17) }} 核查口径（可在系统设置里调整）</h2>
+  </div>
+  <div class="card-body tight table-wrap">
+    <table>
+      <thead><tr><th style="width:200px">规定动作</th><th style="width:120px">频率要求</th><th>说明</th></tr></thead>
+      <tbody>
+        {% for r in rules %}
+        <tr>
+          <td><b>{{ r.name }}</b></td>
+          <td>{{ {'month':'每月','quarter':'每季度','year':'每年'}.get(r.unit, r.unit) }} {{ r.min_count }} 次</td>
+          <td class="small muted">{{ r.note or '' }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

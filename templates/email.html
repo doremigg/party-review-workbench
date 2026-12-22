@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+
+{% block page_title %}提醒邮件<span class="sub">{{ draft.branch_name }} · {{ year }} 年度</span>{% endblock %}
+
+{% block page_actions %}
+<a class="btn sm" href="{{ url_for('branch_detail', branch_id=branch_id, year=year) }}">{{ icon('left', 15) }} 返回支部</a>
+{% endblock %}
+
+{% block content %}
+{% if not smtp_ready %}
+<div class="notice mb-16">
+  {{ icon('info', 16) }}
+  <div>还没有配置邮件服务器，现在点“发送”只会把邮件存成草稿。
+    <a href="{{ url_for('settings', year=year) }}">去系统设置配置 SMTP</a>，或者点“复制正文”手动粘到邮箱里发。</div>
+</div>
+{% endif %}
+
+<div class="mail-layout">
+  <div class="card">
+    <div class="card-head">
+      <h2>{{ icon('edit', 17) }} 编辑邮件</h2>
+      <span class="hint">内容已按该支部具体缺什么自动生成，可随意修改</span>
+    </div>
+    <div class="card-body">
+      <form method="post" action="{{ url_for('email_send', year=year) }}" id="mail-form">
+        <input type="hidden" name="branch_id" value="{{ branch_id }}">
+        <div class="field">
+          <label>收件人（支部书记邮箱）</label>
+          <input type="text" name="to_email" id="to" value="{{ draft.to_email }}" placeholder="如：wangml@tju.edu.cn">
+          {% if not draft.to_email %}
+          <div class="tip">这个支部还没填书记邮箱，可以在这里临时填，或到
+            <a href="{{ url_for('branch_edit', branch_id=branch_id, year=year) }}">编辑支部</a> 里补上。</div>
+          {% endif %}
+        </div>
+        <div class="field">
+          <label>主题</label>
+          <input type="text" name="subject" id="subject" value="{{ draft.subject }}">
+        </div>
+        <div class="field">
+          <label>正文</label>
+          <textarea name="body" id="body" rows="18">{{ draft.body }}</textarea>
+        </div>
+        <div class="flex gap-8">
+          <button class="btn primary" type="submit" onclick="return confirm('确认发送这封提醒邮件？')">{{ icon('send', 15) }} 发送邮件</button>
+          <button class="btn" type="button" onclick="copyBody()">{{ icon('copy', 15) }} 复制正文</button>
+          <span class="muted small">共指出 {{ draft.item_count }} 项逾期{% if draft.soon_count %}，另有 {{ draft.soon_count }} 项提前提醒{% endif %}</span>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div>
+    <div class="card">
+      <div class="card-head"><h2>{{ icon('eye', 17) }} 预览</h2><span class="hint">所见即所得</span></div>
+      <div class="card-body">
+        <div class="mail-head">
+          <div class="mh-subject" id="pv-subject">{{ draft.subject }}</div>
+          <div class="mh-meta">收件人：<span id="pv-to">{{ draft.to_email or '（未填）' }}</span></div>
+        </div>
+        <div class="mail-preview" id="pv-body" style="border:none;box-shadow:none;padding:0;max-height:none">{{ draft.body }}</div>
+      </div>
+    </div>
+
+    {% if history %}
+    <div class="card">
+      <div class="card-head"><h2>{{ icon('clock', 17) }} 发送记录</h2></div>
+      <div class="card-body tight table-wrap">
+        <table>
+          <thead><tr><th>时间</th><th>收件人</th><th style="width:80px">状态</th></tr></thead>
+          <tbody>
+            {% for h in history %}
+            <tr>
+              <td class="small muted nowrap">{{ h.sent_at or h.created_at }}</td>
+              <td class="small">{{ h.to_email or '（未填）' }}</td>
+              <td><span class="pill {{ 'green' if h.status == 'sent' else 'gray' }}">{{ '已发' if h.status == 'sent' else '草稿' }}</span></td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+<script>
+const body = document.getElementById('body');
+const pvBody = document.getElementById('pv-body');
+const subject = document.getElementById('subject');
+const to = document.getElementById('to');
+function sync() {
+  pvBody.textContent = body.value;
+  document.getElementById('pv-subject').textContent = subject.value;
+  document.getElementById('pv-to').textContent = to.value || '（未填）';
+}
+[body, subject, to].forEach(el => el.addEventListener('input', sync));
+function copyBody() {
+  navigator.clipboard.writeText(body.value).then(() => alert('已复制邮件正文'));
+}
+</script>
+{% endblock %}

@@ -1,0 +1,77 @@
+{% from "_icons.html" import icon %}
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}党委组织员核查工作台{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-mark">党</div>
+      <div>
+        <div class="brand-t">核查工作台</div>
+        <div class="brand-s">党委组织员 · 本机版</div>
+      </div>
+    </div>
+    <nav class="nav">
+      {% set items = [
+        ('overview', '概览看板', 'grid'),
+        ('branches', '支部管理', 'users'),
+        ('points', '要点与任务', 'list'),
+        ('attach', '手册挂接', 'upload'),
+        ('alerts', '告警中心', 'bell'),
+        ('settings', '系统设置', 'settings')
+      ] %}
+      {% for ep, label, ic in items %}
+      {% set active = (request.endpoint == ep) or (ep == 'branches' and request.endpoint in ('branch_detail','branch_edit','branch_new','branch_delete')) %}
+      <a class="nav-item {{ 'active' if active }}" href="{{ url_for(ep, year=year) }}">
+        {{ icon(ic, 18) }}<span>{{ label }}</span>
+        {% if ep == 'alerts' and nav_alerts %}<span class="nav-badge">{{ nav_alerts }}</span>{% endif %}
+      </a>
+      {% endfor %}
+    </nav>
+    <div class="sidebar-foot">
+      <div>当前年度：{{ year }}</div>
+      <div>数据只保存在这台电脑</div>
+      <div>今天：{{ today }}</div>
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <div class="tb-title">
+        {% block page_title %}{% endblock %}
+      </div>
+      <div class="tb-right">
+        {% block page_actions %}{% endblock %}
+        <div class="year-switch" title="切换年度">
+          <a href="{{ year_url(-1) }}">{{ icon('left', 16) }}</a>
+          <span class="yr">{{ year }}</span>
+          <a href="{{ year_url(1) }}">{{ icon('right', 16) }}</a>
+        </div>
+      </div>
+    </header>
+
+    <main class="content">
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+        <div class="flash-stack">
+          {% for cat, msg in messages %}
+          <div class="flash {{ cat }}">
+            {{ icon('check' if cat == 'success' else ('alert' if cat == 'error' else 'info'), 16) }}
+            <div>{{ msg }}</div>
+          </div>
+          {% endfor %}
+        </div>
+        {% endif %}
+      {% endwith %}
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+</div>
+</body>
+</html>
