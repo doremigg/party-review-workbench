@@ -95,8 +95,6 @@ def build_branch_email(branch_id, year, today=None):
     soon = conn.execute(
         "SELECT * FROM self_checks WHERE branch_id=? AND year=? AND status='进行中' "
         "ORDER BY unit='task', period_index, id", (branch_id, year)).fetchall()
-    points = conn.execute(
-        "SELECT title FROM work_points WHERE year=? ORDER BY id DESC LIMIT 1", (year,)).fetchone()
     conn.close()
 
     # 内容核查（对照《自查对照表》）未满足项
@@ -107,11 +105,19 @@ def build_branch_email(branch_id, year, today=None):
     except Exception:
         content_bad, content_pend = [], 0
 
+    # 党委要求（要点与任务页粘贴的核查要求）未落实 / 时间不符
+    try:
+        import req_checker
+        req_bad = req_checker.failing_items(branch_id, year)
+        req_pend = req_checker.pending_count(branch_id, year)
+    except Exception:
+        req_bad, req_pend = [], 0
+
     name = (branch['secretary_name'] or '').strip() or '书记'
     subject = f"【党建提醒】{branch['name']} {year} 年度工作手册待补事项"
 
     lines = [f"{name}老师：", ""]
-    if overdue or content_bad:
+    if overdue or content_bad or req_bad:
         lines.append(f"您好！对照党委要求和《党支部工作手册》填写规范，截至 {today.isoformat()}，"
                      "贵支部还有以下事项需要补齐：")
         lines.append("")
@@ -164,7 +170,25 @@ def build_branch_email(branch_id, year, today=None):
         lines.append("")
     if content_pend:
         lines.append(f"另有 {content_pend} 项内容核查正在由组织员人工核对，结论会另行反馈。")
-    if not overdue and not content_bad:
+    if req_bad:
+        lines.append("")
+        lines.append("对照党委要求，以下工作尚未落实或时间不符合要求：")
+        lines.append("")
+        for i, it in enumerate(req_bad, 1):
+            label = '未落实' if it['status'] == '未落实' else '时间不符'
+            text = (it.get('text') or '').replace('\n', ' ').strip()
+            if len(text) > 90:
+                text = text[:90] + '……'
+            lines.append(f"{i}. 【{label}】{text}")
+            lines.append(f"    要求时间：{req_checker.window_text(it)}")
+            if it.get('auto_detail'):
+                lines.append(f"    情况：{it['auto_detail']}")
+            lines.append("    建议：按党委要求的时间开展并在大红本中记录；"
+                         "如已开展但记录未写，请补录并注明实际时间。")
+        lines.append("")
+    if req_pend:
+        lines.append(f"另有 {req_pend} 项党委要求正在由组织员人工核对，结论会另行反馈。")
+    if not overdue and not content_bad and not req_bad:
         lines.append(f"经核查，贵支部《党支部工作手册》截至 {today.isoformat()} "
                      "各项规定动作均已按期完成，感谢配合。")
 
@@ -174,10 +198,6 @@ def build_branch_email(branch_id, year, today=None):
         for it in soon[:12]:
             disp, advice, freq = _resolve_safe(it['rule_key'])
             lines.append(f"    · {disp}（{it['period_label']}）：{it['evidence']}")
-
-    if points and points['title']:
-        lines.append("")
-        lines.append(f"本年度党委工作要点：{points['title']}（详见党委下发的要点文件）")
 
     lines += ["", "党委组织员", today.isoformat()]
 
@@ -189,6 +209,8 @@ def build_branch_email(branch_id, year, today=None):
         'soon_count': len(soon),
         'content_count': len(content_bad),
         'content_pend': content_pend,
+        'req_count': len(req_bad),
+        'req_pend': req_pend,
         'branch_name': branch['name'],
     }
 

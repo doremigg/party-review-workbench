@@ -14,6 +14,7 @@ import sys
 
 import checker
 import content_checker
+import req_checker
 import parser as docx_parser
 from db import get_conn, init_db, now_str
 
@@ -61,9 +62,12 @@ def rescan(year=None):
         conn.commit()
         checker.compute_branch(branch_id, y)
         c = content_checker.compute_branch(branch_id, y)
+        r = req_checker.compute_branch(branch_id, y)
         done += 1
-        print('已重新解析：%s（支部 %s，%s 年度，章节 %d 项；内容核查 符合 %d / 不符合 %d / 待确认 %d）'
-              % (f['file_name'], branch_id, y, len(sections), c['ok'], c['bad'], c['pend']))
+        print('已重新解析：%s（支部 %s，%s 年度，章节 %d 项；内容核查 符合 %d / 不符合 %d / 待确认 %d；'
+              '党委要求 已落实 %d / 时间不符 %d / 未落实 %d）'
+              % (f['file_name'], branch_id, y, len(sections), c['ok'], c['bad'], c['pend'],
+                 r['ok'], r['late'], r['miss']))
     conn.close()
     print('共处理 %d 份手册' % done)
 

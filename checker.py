@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""核查引擎：对照规定动作 + 党委任务清单，生成自查表与告警。
+"""核查引擎：对照规定动作频次要求，生成自查表与告警。
 
 判定逻辑（相对“今天”）：
   达标   该周期已完成要求次数
@@ -136,39 +136,8 @@ def compute_branch(branch_id, year, today=None):
                 alert_rows.append(dict(rule_key=key, period_label=label, level='red',
                                        message=f"{rule['name']}（{label}）未按要求完成"))
 
-    # 党委任务清单
-    tasks = conn.execute(
-        "SELECT * FROM task_items WHERE year=? AND (scope='all' OR scope LIKE ?)",
-        (year, f'%{branch_id}%')).fetchall()
-    for t in tasks:
-        matched = [a for a in acts
-                   if a['type'] == t['action_type'] and (
-                       not t['keyword'] or t['keyword'] in
-                       (a['topic'] or '') + (a['body'] or '') + (a['speaker'] or ''))]
-        due = None
-        if t['due_date']:
-            try:
-                due = datetime.date.fromisoformat(t['due_date'].strip())
-            except ValueError:
-                due = None
-        if matched:
-            status, level = '达标', 'green'
-            ev = f'已落实（{matched[0]["act_date"]}）'
-        elif due and today > due:
-            status, level = '逾期', 'red'
-            ev = f'截止 {t["due_date"]} 未落实'
-        elif due:
-            status, level = '进行中', 'orange'
-            ev = f'截止 {t["due_date"]}，未落实'
-        else:
-            status, level = '未开始', 'gray'
-            ev = '待落实'
-        rows.append(dict(rule_key=f'task_{t["id"]}', name=t['title'],
-                         period_label=f'{year}年', status=status, count=len(matched),
-                         evidence=ev, alert_level=level, unit='task', period_index=0))
-        if status == '逾期':
-            alert_rows.append(dict(rule_key=f'task_{t["id"]}', period_label=f'{year}年',
-                                   level='red', message=f"党委任务「{t['title']}」逾期未落实"))
+    # 党委要求落实情况由 req_checker 负责（要点与任务页粘贴的核查要求），
+    # 这里只处理规定动作的频次核查。
 
     now = datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')
     for r in rows:

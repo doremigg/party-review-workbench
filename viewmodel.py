@@ -3,6 +3,7 @@
 import datetime
 import json
 from db import get_conn
+import req_checker
 
 UNIT_LABEL = {'month': '每月', 'quarter': '每季度', 'year': '每年', 'task': '党委任务'}
 STATUS_CLASS = {'达标': 'green', '逾期': 'red', '进行中': 'amber',
@@ -430,3 +431,98 @@ def content_view(branch_id, year):
         'tab_stats': {t: content_stats([i for i in items if i['tab'] == t])
                       for t in ('checks', 'info', 'acts', 'summary')},
     }
+
+
+# ------------------------------------------------------------------ 党委要求核查
+RQ_LABEL = {'已落实': '已落实', '时间不符': '时间不符', '未落实': '未落实',
+            '待确认': '待确认', '未到期': '未到期', '不涉及': '不涉及'}
+RQ_CLASS = {'已落实': 'green', '时间不符': 'amber', '未落实': 'red',
+            '待确认': 'amber', '未到期': 'gray', '不涉及': 'gray'}
+
+
+def _req_row(row, year):
+    d = dict(row)
+    st = d.get('manual_status') or d.get('auto_status') or '待确认'
+    d['status'] = st
+    d['label'] = RQ_LABEL.get(st, st)
+    d['cls'] = RQ_CLASS.get(st, 'gray')
+    d['key'] = req_checker.STATUS_KEY.get(st, 'pend')
+    d['judged'] = bool(d.get('manual_status'))
+    d['detail'] = d.get('auto_detail') or '尚未计算，请点击页面上的「重新核查」。'
+    try:
+        d['hits'] = json.loads(d.get('matched') or '[]')
+    except (ValueError, TypeError):
+        d['hits'] = []
+    win_item = dict(d)
+    win_item['win'] = req_checker._window(win_item, year)
+    d['win_text'] = req_checker.window_text(win_item)
+    kws = [k.strip() for k in (d.get('keywords') or '').split(',') if k.strip()]
+    d['kw_list'] = kws
+    # 展示时只留最长的说法，避免「正确政绩观 / 政绩观」这类嵌套重复
+    d['kw_show'] = [k for k in kws if not any(k != o and k in o for o in kws)]
+    return d
+
+
+def req_items_view(branch_id, year):
+    """某支部全部党委要求条目（含系统结论、命中记录、人工改判）。"""
+    conn = get_conn()
+    rows = conn.execute(
+        "SELECT i.*, c.auto_status, c.auto_detail, c.matched, c.manual_status, c.note, "
+        "c.reviewer, c.updated_at "
+        "FROM req_items i LEFT JOIN req_checks c "
+        "ON c.req_id=i.id AND c.branch_id=? AND c.year=? "
+        "WHERE i.year=? AND i.enabled=1 ORDER BY COALESCE(i.quarter,9), i.seq, i.id",
+        (branch_id, year, year)).fetchall()
+    conn.close()
+    return [_req_row(r, year) for r in rows]
+
+
+def req_stats(items):
+    s = {'ok': 0, 'late': 0, 'miss': 0, 'pend': 0, 'soon': 0, 'na': 0, 'total': len(items)}
+    for it in items:
+        s[it['key']] = s.get(it['key'], 0) + 1
+    return s
+
+
+def req_groups(items):
+    """按季度分组。"""
+    groups, index = [], {}
+    for it in items:
+        q = it.get('quarter')
+        name = ('第%s季度' % '一二三四'[int(q) - 1]) if q else '未分季度'
+        g = index.get(name)
+        if g is None:
+            g = {'name': name, 'quarter': q, 'all': [], 'ok': 0, 'late': 0, 'miss': 0,
+                 'pend': 0, 'soon': 0, 'na': 0, 'total': 0}
+            index[name] = g
+            groups.append(g)
+        g['all'].append(it)
+        g['total'] += 1
+        g[it['key']] = g.get(it['key'], 0) + 1
+    return groups
+
+
+def req_view(branch_id, year):
+    items = req_items_view(branch_id, year)
+    return {'all': items, 'groups': req_groups(items), 'stats': req_stats(items)}
+
+
+def req_admin_items(year):
+    """要点与任务页：每条要求 + 各支部落实情况统计。"""
+    conn = get_conn()
+    rows = conn.execute(
+        "SELECT * FROM req_items WHERE year=? ORDER BY COALESCE(quarter,9), seq, id",
+        (year,)).fetchall()
+    conn.close()
+    over = req_checker.items_overview(year)
+    out = []
+    for r in rows:
+        d = _req_row(r, year)
+        d['ov'] = over.get(d['id'], {'ok': 0, 'late': 0, 'miss': 0, 'pend': 0, 'soon': 0,
+                                     'na': 0, 'total': 0})
+        out.append(d)
+    return out
+
+
+def req_summary_by_branch(year):
+    return req_checker.summary_by_branch(year)

@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
 
-{% block page_title %}告警中心<span class="sub">{{ year }} 年度 · 逾期未完成的事项，按支部归类</span>{% endblock %}
+{% block page_title %}告警中心<span class="sub">{{ year }} 年度 · 逾期事项、内容不符、党委要求未落实，按支部归类</span>{% endblock %}
 
 {% block content %}
 {% if groups %}
@@ -10,7 +10,7 @@
     <div class="card-head">
       <h2>
         <a href="{{ url_for('branch_detail', branch_id=g['items'][0].branch_id, year=year) }}">{{ g.branch_name }}</a>
-        <span class="pill red">{{ g['items']|length }} 项逾期</span>
+        <span class="pill red">{{ g['items']|length }} 项待处理</span>
         {% if g.secretary %}<span class="hint">书记：{{ g.secretary }}</span>{% endif %}
         {% if not g.email %}<span class="pill amber">缺书记邮箱</span>{% endif %}
       </h2>
@@ -25,8 +25,10 @@
     </div>
     <div class="card-body tight">
       {% for a in g['items'] %}
+      {% set rk = a.rule_key or '' %}
+      {% set cat = '党委要求' if rk.startswith('req_') else ('内容不符' if rk.startswith('content_') else ('党委任务' if rk.startswith('task_') else '逾期')) %}
       <div class="todo-item">
-        <span class="pill red">逾期</span>
+        <span class="pill {{ 'amber' if a.level == 'amber' else 'red' }}">{{ cat }}</span>
         <div class="ti-main">
           <div class="ti-title">{{ a.message }}</div>
           <div class="ti-sub">{{ a.period_label }} · 生成于 {{ a.created_at[:16] }}</div>

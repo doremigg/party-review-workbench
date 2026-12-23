@@ -44,7 +44,7 @@
         <div class="flex gap-8">
           <button class="btn primary" type="submit" onclick="return confirm('确认发送这封提醒邮件？')">{{ icon('send', 15) }} 发送邮件</button>
           <button class="btn" type="button" onclick="copyBody()">{{ icon('copy', 15) }} 复制正文</button>
-          <span class="muted small">共指出 {{ draft.item_count }} 项逾期{% if draft.content_count %}、{{ draft.content_count }} 项内容要求未满足{% endif %}{% if draft.soon_count %}，另有 {{ draft.soon_count }} 项提前提醒{% endif %}</span>
+          <span class="muted small">共指出 {{ draft.item_count }} 项逾期{% if draft.content_count %}、{{ draft.content_count }} 项内容要求未满足{% endif %}{% if draft.req_count %}、{{ draft.req_count }} 项党委要求未落实或时间不符{% endif %}{% if draft.soon_count %}，另有 {{ draft.soon_count }} 项提前提醒{% endif %}</span>
         </div>
       </form>
     </div>

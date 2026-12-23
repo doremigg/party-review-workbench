@@ -20,6 +20,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import db
 import checker
 import content_checker
+import req_checker
 import emailer
 import parser as docx_parser
 
@@ -65,8 +66,10 @@ def cmd_check(args):
             return
         s = checker.compute_branch(b['id'], year)
         c = content_checker.compute_branch(b['id'], year)
+        r = req_checker.compute_branch(b['id'], year)
         print(f"{b['name']}（{year}）：共 {s['total']} 项，达标 {s['passed']}，逾期 {s['overdue']}，告警 {s['alerts']}")
         print(f"内容核查：符合 {c['ok']}，不符合 {c['bad']}，待确认 {c['pend']}，不涉及 {c['na']}")
+        print(f"党委要求：已落实 {r['ok']}，时间不符 {r['late']}，未落实 {r['miss']}，待确认 {r['pend']}，未到期 {r['soon']}")
         if s['overdue']:
             _print_overdue(b['id'], year)
     else:
@@ -75,6 +78,7 @@ def cmd_check(args):
         conn.close()
         res = checker.compute_all(year)
         content_checker.compute_all(year)
+        req_checker.compute_all(year)
         if not res:
             print("还没有支部提交手册，无可核查内容。")
         for s in res:
@@ -153,10 +157,12 @@ def cmd_attach(args):
     conn.close()
     s = checker.compute_branch(b['id'], year)
     c = content_checker.compute_branch(b['id'], year)
+    r = req_checker.compute_branch(b['id'], year)
     print(f"已挂接 {os.path.basename(path)} → {b['name']}（{year}）：解析活动 {len(res['activities'])} 条、"
           f"党员 {len(res['members'])} 名、手册章节 {len(sections)} 项；"
           f"重算后达标 {s['passed']}/{s['total']}，逾期 {s['overdue']}；"
-          f"内容核查 符合 {c['ok']}、不符合 {c['bad']}、待确认 {c['pend']}")
+          f"内容核查 符合 {c['ok']}、不符合 {c['bad']}、待确认 {c['pend']}；"
+          f"党委要求 已落实 {r['ok']}、时间不符 {r['late']}、未落实 {r['miss']}")
 
 
 def cmd_reset(args):

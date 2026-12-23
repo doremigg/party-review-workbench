@@ -1,0 +1,101 @@
+{# 党委要求核查（要点与任务页粘贴的核查要求）组件 #}
+{% from "_icons.html" import icon %}
+
+{% macro rq_stats(items) %}
+{% set ns = namespace(ok=0, late=0, miss=0, pend=0, soon=0) %}
+{% for it in items %}
+  {% if it.key == 'ok' %}{% set ns.ok = ns.ok + 1 %}
+  {% elif it.key == 'late' %}{% set ns.late = ns.late + 1 %}
+  {% elif it.key == 'miss' %}{% set ns.miss = ns.miss + 1 %}
+  {% elif it.key == 'soon' %}{% set ns.soon = ns.soon + 1 %}
+  {% else %}{% set ns.pend = ns.pend + 1 %}{% endif %}
+{% endfor %}
+<span class="cc-sum">
+  <span class="cc-chip green">已落实 {{ ns.ok }}</span>
+  <span class="cc-chip amber">时间不符 {{ ns.late }}</span>
+  <span class="cc-chip red">未落实 {{ ns.miss }}</span>
+  <span class="cc-chip amber">待确认 {{ ns.pend }}</span>
+  <span class="cc-chip gray">未到期 {{ ns.soon }}</span>
+</span>
+{% endmacro %}
+
+{% macro rq_item(it, branch, year) %}
+<div class="cc-item {{ it.cls }}">
+  <div class="cc-top">
+    <span class="pill {{ it.cls }}">{{ it.label }}</span>
+    <span class="cc-short">{{ it.text }}</span>
+  </div>
+  <div class="cc-meta">要求时间：<b>{{ it.win_text }}</b>{% if it.kw_show %}　关键词：{{ it.kw_show|join('、') }}{% endif %}</div>
+  <div class="cc-detail">{{ it.detail }}</div>
+  {% if it.hits %}
+  <details class="cc-req">
+    <summary>查看手册里的匹配记录（{{ it.hits|length }} 条）</summary>
+    <div class="cc-req-text">
+      {% for h in it.hits %}
+      <div class="rq-hit">
+        <b>{{ h.label }}</b>
+        {% if h.hits %}　命中：{{ h.hits|join('、') }}{% endif %}
+        <span class="muted small">　相似度 {{ (h.score * 100)|round|int }}%</span>
+        {% if h.snippet %}<div class="muted small">{{ h.snippet }}……</div>{% endif %}
+      </div>
+      {% endfor %}
+    </div>
+  </details>
+  {% endif %}
+  {% if it.judged %}
+  <div class="cc-judged">已由 <b>{{ it.reviewer or '组织员' }}</b> 于 {{ it.updated_at }} 改判为「{{ it.label }}」{% if it.note %}，备注：{{ it.note }}{% endif %}</div>
+  {% endif %}
+  <form class="cc-judge" method="post" action="{{ url_for('req_judge') }}">
+    <input type="hidden" name="branch_id" value="{{ branch.id }}">
+    <input type="hidden" name="year" value="{{ year }}">
+    <input type="hidden" name="req_id" value="{{ it.id }}">
+    <input type="hidden" name="next" value="{{ request.full_path }}">
+    <select name="status">
+      <option value="">{% if it.judged %}清除人工改判{% else %}— 选择改判结论 —{% endif %}</option>
+      <option value="已落实">已落实</option>
+      <option value="时间不符">时间不符</option>
+      <option value="未落实">未落实</option>
+      <option value="不涉及">不涉及</option>
+    </select>
+    <input type="text" name="note" value="{{ it.note or '' }}" placeholder="改判说明（可不填）">
+    <button class="btn sm" type="submit">保存改判</button>
+  </form>
+</div>
+{% endmacro %}
+
+{# 动态核查页里的党委要求落实情况 #}
+{% macro req_card(rq, branch, year) %}
+<div class="card cc-card">
+  <div class="card-head">
+    <h2>{{ icon('list', 17) }} 党委要求工作落实情况</h2>
+    <div class="flex gap-12">
+      {{ rq_stats(rq['all']) }}
+      <a class="btn sm" href="{{ url_for('points', year=year) }}">{{ icon('edit', 14) }} 维护要求</a>
+    </div>
+  </div>
+  <div class="card-body">
+    <div class="cc-note">逐条对照「党委要求」里粘贴的工作要求，在大红本中查找对应或相似内容，并判断时间是否符合要求。
+      未落实、时间不符的条目会自动进入告警中心并写进提醒邮件；改判会记录<b>改判人与时间</b>。</div>
+    {% if rq['all'] %}
+      {% for g in rq.groups %}
+      <div class="cc-groupbox">
+        <div class="cc-ghead">
+          <span class="cc-gname">{{ g.name }}</span>
+          <span class="cc-gstat">已落实 {{ g.ok }} · 时间不符 {{ g.late }} · 未落实 {{ g.miss }} · 待确认 {{ g.pend }} · 未到期 {{ g.soon }}</span>
+        </div>
+        <div class="cc-items">
+          {% for it in g['all'] %}{{ rq_item(it, branch, year) }}{% endfor %}
+        </div>
+      </div>
+      {% endfor %}
+    {% else %}
+    <div class="empty">
+      <div class="e-icon">{{ icon('list', 30) }}</div>
+      <div class="e-title">还没有党委要求</div>
+      <div class="e-sub">到「党委要求」页把党委布置的工作粘贴进去，系统会自动识别成核查要求</div>
+      <div class="e-act"><a class="btn primary" href="{{ url_for('points', year=year) }}">{{ icon('plus', 15) }} 去粘贴党委要求</a></div>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endmacro %}

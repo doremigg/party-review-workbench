@@ -94,6 +94,97 @@
 
 <div class="card">
   <div class="card-head">
+    <h2>{{ icon('list', 17) }} 党委要求落实情况</h2>
+    <div class="flex gap-12">
+      <span class="cc-sum">
+        <span class="cc-chip green">已落实 {{ rq_total.ok }}</span>
+        <span class="cc-chip amber">时间不符 {{ rq_total.late }}</span>
+        <span class="cc-chip red">未落实 {{ rq_total.miss }}</span>
+        <span class="cc-chip amber">待确认 {{ rq_total.pend }}</span>
+        <span class="cc-chip gray">未到期 {{ rq_total.soon }}</span>
+      </span>
+      <a class="btn sm" href="{{ url_for('points', year=year) }}">{{ icon('edit', 14) }} 维护要求</a>
+    </div>
+  </div>
+  <div class="card-body tight table-wrap">
+    {% if rq %}
+    <table>
+      <thead>
+        <tr>
+          <th>支部</th>
+          <th class="center" style="width:80px">已落实</th>
+          <th class="center" style="width:90px">时间不符</th>
+          <th class="center" style="width:80px">未落实</th>
+          <th class="center" style="width:80px">待确认</th>
+          <th class="center" style="width:80px">未到期</th>
+          <th class="right" style="width:120px">操作</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in rows %}
+        {% set q = rq.get(r.branch.id) %}
+        {% if q %}
+        <tr>
+          <td><a class="row-link" href="{{ url_for('branch_detail', branch_id=r.branch.id, year=year) }}">{{ r.branch.name }}</a></td>
+          <td class="center num">{{ q.ok }}</td>
+          <td class="center num">{% if q.late %}<span class="pill amber">{{ q.late }}</span>{% else %}0{% endif %}</td>
+          <td class="center num">{% if q.miss %}<span class="pill red">{{ q.miss }}</span>{% else %}0{% endif %}</td>
+          <td class="center num">{% if q.pend %}<span class="pill amber">{{ q.pend }}</span>{% else %}0{% endif %}</td>
+          <td class="center num">{{ q.soon }}</td>
+          <td class="right nowrap">
+            <a class="btn sm" href="{{ url_for('branch_detail', branch_id=r.branch.id, year=year) }}">{{ icon('eye', 14) }} 逐条查看</a>
+          </td>
+        </tr>
+        {% endif %}
+        {% endfor %}
+      </tbody>
+    </table>
+    {% if rq_items %}
+    <details class="rq-items-detail">
+      <summary>按要求条目查看落实情况（{{ rq_items|length }} 条）</summary>
+      <table class="rq-items-table">
+        <thead>
+          <tr>
+            <th style="width:90px">季度</th>
+            <th>党委要求</th>
+            <th style="width:190px">时间要求</th>
+            <th class="center" style="width:70px">已落实</th>
+            <th class="center" style="width:80px">时间不符</th>
+            <th class="center" style="width:70px">未落实</th>
+            <th class="center" style="width:70px">待确认</th>
+            <th class="center" style="width:70px">未到期</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for it in rq_items %}
+          <tr>
+            <td class="nowrap">{% if it.quarter %}第{{ '一二三四'[it.quarter - 1] }}季度{% else %}—{% endif %}</td>
+            <td class="small">{{ it.text }}</td>
+            <td class="small nowrap">{{ it.win_text }}</td>
+            <td class="center num">{{ it.ov.ok }}</td>
+            <td class="center num">{% if it.ov.late %}<span class="pill amber">{{ it.ov.late }}</span>{% else %}0{% endif %}</td>
+            <td class="center num">{% if it.ov.miss %}<span class="pill red">{{ it.ov.miss }}</span>{% else %}0{% endif %}</td>
+            <td class="center num">{{ it.ov.pend }}</td>
+            <td class="center num">{{ it.ov.soon }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </details>
+    {% endif %}
+    {% else %}
+    <div class="empty">
+      <div class="e-icon">{{ icon('list', 30) }}</div>
+      <div class="e-title">还没有党委要求</div>
+      <div class="e-sub">到「党委要求」页把党委布置的工作粘贴进去，系统会自动识别成核查要求并逐条核查</div>
+      <div class="e-act"><a class="btn primary" href="{{ url_for('points', year=year) }}">{{ icon('plus', 15) }} 去粘贴党委要求</a></div>
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-head">
     <h2>{{ icon('users', 17) }} 支部核查一览</h2>
     <span class="hint">点支部名可看逐项自查表</span>
   </div>

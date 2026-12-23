@@ -595,6 +595,48 @@ details.tl-more[open] > summary::before { content: "▾ "; }
 .cc-gstat { font-size: 12px; color: var(--ink-3); }
 .cc-ghead .link { margin-left: auto; }
 
+/* ---------- 党委要求核查 ---------- */
+.flex-1 { flex: 1; }
+.radio { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; color: var(--ink-2); cursor: pointer; }
+.radio input { margin: 0; }
+
+.rq-paste { width: 100%; font-size: 13.5px; line-height: 1.8; padding: 12px 14px; }
+.rq-paste-bar { margin-top: 10px; flex-wrap: wrap; }
+
+.rq-q {
+  font-weight: 700; font-size: 14px; color: var(--ink);
+  margin: 16px 0 8px; padding: 6px 10px; background: var(--blue-50); border-radius: 6px;
+}
+.rq-q:first-child { margin-top: 0; }
+.rq-row {
+  position: relative; border: 1px solid var(--line); border-radius: 8px;
+  padding: 12px 14px 12px 14px; margin-bottom: 10px; background: #fff;
+}
+.rq-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+.rq-win { font-size: 12.5px; color: var(--ink-2); }
+.rq-ov { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+.rq-edit textarea { width: 100%; font-size: 13.5px; line-height: 1.7; padding: 8px 10px; }
+.rq-edit-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+.rq-edit-row select { width: 110px; font-size: 12.5px; padding: 4px 8px; }
+.rq-edit-row input[type=date] { width: 140px; font-size: 12.5px; padding: 4px 8px; }
+.rq-kw { flex: 1; min-width: 220px; font-size: 12.5px; padding: 4px 8px; }
+.rq-del { position: absolute; top: 10px; right: 12px; }
+.rq-row .rq-head { padding-right: 92px; }
+
+.cc-meta { font-size: 12.5px; color: var(--ink-3); margin-bottom: 4px; }
+.rq-hit { padding: 4px 0; border-bottom: 1px dashed var(--line-2); }
+.rq-hit:last-child { border-bottom: 0; }
+
+.rq-items-detail { margin-top: 4px; border-top: 1px solid var(--line-2); }
+.rq-items-detail > summary {
+  cursor: pointer; font-size: 13px; color: var(--blue);
+  padding: 10px 14px; background: #FAFBFC;
+}
+.rq-items-table { margin: 0 0 12px; }
+.rq-items-table td { font-size: 12.5px; }
+
 @media (max-width: 1100px) {
   .cc-items { grid-template-columns: 1fr; }
+  .rq-edit-row { flex-direction: column; align-items: stretch; }
+  .rq-edit-row select, .rq-edit-row input[type=date], .rq-kw { width: 100%; }
 }

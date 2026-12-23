@@ -173,6 +173,33 @@ CREATE TABLE IF NOT EXISTS app_settings (
   key TEXT PRIMARY KEY,
   value TEXT
 );
+CREATE TABLE IF NOT EXISTS req_items (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  year INTEGER,
+  quarter INTEGER,
+  seq INTEGER,
+  text TEXT,
+  start_date TEXT,
+  end_date TEXT,
+  keywords TEXT,
+  source TEXT,
+  enabled INTEGER DEFAULT 1,
+  created_at TEXT
+);
+CREATE TABLE IF NOT EXISTS req_checks (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  branch_id INTEGER,
+  year INTEGER,
+  req_id INTEGER,
+  auto_status TEXT,
+  auto_detail TEXT,
+  matched TEXT,
+  manual_status TEXT,
+  note TEXT,
+  reviewer TEXT,
+  updated_at TEXT,
+  UNIQUE(branch_id, year, req_id)
+);
 """
 
 # 规定动作规则（来自大红本手册频次要求；enabled 可在「系统设置」里关掉）
@@ -233,6 +260,16 @@ def migrate(conn):
         "auto_status TEXT, auto_detail TEXT, manual_status TEXT, note TEXT, reviewer TEXT, "
         "updated_at TEXT, UNIQUE(branch_id, year, rule_id))")
     conn.execute("CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT)")
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS req_items ("
+        "id INTEGER PRIMARY KEY AUTOINCREMENT, year INTEGER, quarter INTEGER, seq INTEGER, "
+        "text TEXT, start_date TEXT, end_date TEXT, keywords TEXT, source TEXT, "
+        "enabled INTEGER DEFAULT 1, created_at TEXT)")
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS req_checks ("
+        "id INTEGER PRIMARY KEY AUTOINCREMENT, branch_id INTEGER, year INTEGER, req_id INTEGER, "
+        "auto_status TEXT, auto_detail TEXT, matched TEXT, manual_status TEXT, note TEXT, "
+        "reviewer TEXT, updated_at TEXT, UNIQUE(branch_id, year, req_id))")
 
 
 def get_setting(key, default=''):

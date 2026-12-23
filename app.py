@@ -14,6 +14,8 @@ from db import init_db, get_conn, UPLOAD_DIR, now_str, get_setting, set_setting
 import parser as docx_parser
 import checker
 import content_checker
+import req_checker
+import req_parser
 import emailer
 import viewmodel as vm
 
@@ -70,6 +72,21 @@ def _save_sections(conn, branch_id, year, sections):
             (branch_id, year, key, json.dumps(data, ensure_ascii=False), now_str()))
 
 
+def _recompute_branch(branch_id, year):
+    """规定动作 + 内容核查 + 党委要求，三层一起重算（顺序不能乱：数量核查会清空告警）。"""
+    s = checker.compute_branch(branch_id, year)
+    c = content_checker.compute_branch(branch_id, year)
+    r = req_checker.compute_branch(branch_id, year)
+    return s, c, r
+
+
+def _recompute_all(year):
+    checker.compute_all(year)
+    ids = content_checker.compute_all(year)
+    req_checker.compute_all(year)
+    return ids
+
+
 # ---------- 概览 ----------
 @app.route('/')
 def overview():
@@ -84,6 +101,13 @@ def overview():
         cc_total['branches'] += 1
         for k in ('ok', 'bad', 'pend', 'na', 'total'):
             cc_total[k] += d.get(k, 0)
+    rq = req_checker.summary_by_branch(year)
+    rq_total = {'ok': 0, 'late': 0, 'miss': 0, 'pend': 0, 'soon': 0, 'na': 0, 'total': 0,
+                'branches': 0}
+    for d in rq.values():
+        rq_total['branches'] += 1
+        for k in ('ok', 'late', 'miss', 'pend', 'soon', 'na', 'total'):
+            rq_total[k] += d.get(k, 0)
     return render_template(
         'overview.html',
         kpi=vm.kpis(year),
@@ -92,6 +116,7 @@ def overview():
         todo=vm.month_todo(year),
         rules=rules,
         cc=cc, cc_total=cc_total,
+        rq=rq, rq_total=rq_total, rq_items=vm.req_admin_items(year),
     )
 
 
@@ -100,8 +125,9 @@ def recompute():
     year = current_year()
     res = checker.compute_all(year)
     ids = content_checker.compute_all(year)
+    req_checker.compute_all(year)
     flash(f'已重新核查 {len(res)} 个已提交手册的支部（{year} 年度），'
-          f'其中 {len(ids)} 个支部完成内容核查', 'success')
+          f'其中 {len(ids)} 个支部完成内容核查与党委要求核查', 'success')
     return redirect(url_for('overview', year=year))
 
 
@@ -110,7 +136,8 @@ def recompute():
 def branches():
     year = current_year()
     return render_template('branches.html', rows=vm.branches_overview(year),
-                           cc=content_checker.summary_by_branch(year))
+                           cc=content_checker.summary_by_branch(year),
+                           rq=req_checker.summary_by_branch(year))
 
 
 def _branch_form_values(form):
@@ -162,7 +189,7 @@ def branch_edit(branch_id):
             _branch_form_values(request.form) + (branch_id,))
         conn.commit()
         conn.close()
-        checker.compute_branch(branch_id, year)
+        _recompute_branch(branch_id, year)
         flash('支部信息已保存', 'success')
         return redirect(url_for('branch_detail', branch_id=branch_id, year=year))
     branch = conn.execute("SELECT * FROM branches WHERE id=?", (branch_id,)).fetchone()
@@ -178,7 +205,7 @@ def branch_delete(branch_id):
     year = current_year()
     conn = get_conn()
     for t in ('activities', 'self_checks', 'alerts', 'manual_files', 'emails',
-              'manual_sections', 'content_checks'):
+              'manual_sections', 'content_checks', 'req_checks'):
         conn.execute(f"DELETE FROM {t} WHERE branch_id=?", (branch_id,))
     conn.execute("DELETE FROM branches WHERE id=?", (branch_id,))
     conn.commit()
@@ -224,12 +251,13 @@ def branch_detail(branch_id):
     total = stats['total'] or 0
     manual = vm.manual_view(branch_id, year)
     cc = vm.content_view(branch_id, year)
+    rq = vm.req_view(branch_id, year)
     return render_template(
         'branch.html', branch=branch, tab=tab, sub=sub, files=files, emails=emails,
         grid=vm.build_grid(branch_id, year), tasks=vm.task_rows(branch_id, year),
         overdue=vm.overdue_list(branch_id, year),
         groups=vm.activities_grouped(branch_id, year),
-        manual=manual, cc=cc,
+        manual=manual, cc=cc, rq=rq,
         stats=dict(total=total, passed=stats['passed'], overdue=stats['overdue'],
                    ongoing=stats['ongoing'],
                    rate=round(stats['passed'] / total * 100) if total else None,
@@ -239,11 +267,31 @@ def branch_detail(branch_id):
 @app.route('/branch/<int:branch_id>/recompute')
 def branch_recompute(branch_id):
     year = current_year()
-    s = checker.compute_branch(branch_id, year)
-    c = content_checker.compute_branch(branch_id, year)
+    s, c, r = _recompute_branch(branch_id, year)
     flash(f'已重新核查：数量达标 {s["passed"]}/{s["total"]}、逾期 {s["overdue"]}；'
-          f'内容核查 符合 {c["ok"]}、不符合 {c["bad"]}、待确认 {c["pend"]}', 'success')
+          f'内容核查 符合 {c["ok"]}、不符合 {c["bad"]}、待确认 {c["pend"]}；'
+          f'党委要求 已落实 {r["ok"]}、时间不符 {r["late"]}、未落实 {r["miss"]}', 'success')
     return redirect(url_for('branch_detail', branch_id=branch_id, year=year))
+
+
+@app.route('/req/judge', methods=['POST'])
+def req_judge():
+    """组织员对党委要求条目人工改判（记录改判人与时间）。"""
+    year = request.form.get('year', type=int) or DEFAULT_YEAR
+    branch_id = request.form.get('branch_id', type=int)
+    req_id = request.form.get('req_id', type=int)
+    status = (request.form.get('status') or '').strip()
+    note = (request.form.get('note') or '').strip()
+    if branch_id is None or req_id is None:
+        flash('参数不完整', 'error')
+        return _redirect_back('branch_detail', branch_id=branch_id or 1, year=year)
+    if status and status not in ('已落实', '时间不符', '未落实', '不涉及'):
+        flash('改判结论只能是 已落实 / 时间不符 / 未落实 / 不涉及', 'error')
+        return _redirect_back('branch_detail', branch_id=branch_id, year=year)
+    reviewer = get_setting('reviewer_name', '组织员') or '组织员'
+    req_checker.judge(branch_id, year, req_id, status, note, reviewer)
+    flash('已记录改判：%s（改判人 %s）' % (status or '清除人工改判', reviewer), 'success')
+    return _redirect_back('branch_detail', branch_id=branch_id, year=year)
 
 
 @app.route('/content/judge', methods=['POST'])
@@ -315,85 +363,187 @@ def overview_export():
                     headers={'Content-Disposition': f"attachment; filename*=UTF-8''{quote(fn)}"})
 
 
-# ---------- 党委要点与任务 ----------
+# ---------- 党委要求（粘贴文本 → 核查要求） ----------
+def _clear_req(conn, year):
+    conn.execute("DELETE FROM req_items WHERE year=?", (year,))
+    conn.execute("DELETE FROM req_checks WHERE year=?", (year,))
+    conn.execute("DELETE FROM alerts WHERE year=? AND rule_key LIKE 'req_%'", (year,))
+
+
 @app.route('/points')
 def points():
     year = current_year()
+    items = vm.req_admin_items(year)
     conn = get_conn()
-    wps = conn.execute(
-        "SELECT * FROM work_points WHERE year=? ORDER BY id DESC", (year,)).fetchall()
-    tasks = conn.execute(
-        "SELECT * FROM task_items WHERE year=? ORDER BY COALESCE(due_date,'9999'), id DESC",
-        (year,)).fetchall()
+    legacy_tasks = conn.execute(
+        "SELECT COUNT(*) c FROM task_items WHERE year=?", (year,)).fetchone()['c']
+    legacy_wps = conn.execute(
+        "SELECT COUNT(*) c FROM work_points WHERE year=?", (year,)).fetchone()['c']
+    n_branch = conn.execute(
+        "SELECT COUNT(DISTINCT branch_id) c FROM manual_files WHERE year=?",
+        (year,)).fetchone()['c']
     conn.close()
-    return render_template('points.html', wps=wps, tasks=tasks)
+    total = {'ok': 0, 'late': 0, 'miss': 0, 'pend': 0, 'soon': 0, 'na': 0, 'total': 0}
+    for it in items:
+        for k in total:
+            total[k] += it['ov'].get(k, 0)
+    return render_template('points.html', req_items=items, groups=vm.req_groups(items),
+                           total=total, legacy_tasks=legacy_tasks, legacy_wps=legacy_wps,
+                           n_branch=n_branch)
 
 
-@app.route('/points/add', methods=['POST'])
-def points_add():
+@app.route('/points/parse', methods=['POST'])
+def points_parse():
+    """把粘贴的党委要求文本自动识别成核查要求条目并入库。"""
     year = current_year()
-    kind = request.form.get('kind', 'task')
+    text = (request.form.get('text') or '').strip()
+    mode = (request.form.get('mode') or 'append').strip()
+    if not text:
+        flash('请先在文本框里粘贴党委要求', 'error')
+        return redirect(url_for('points', year=year))
+    items, parsed_year = req_parser.parse_requirements(text, year)
+    if not items:
+        flash('没有识别出条目。请按“【一季度】（1）2月4日……”这类写法粘贴。', 'error')
+        return redirect(url_for('points', year=year))
+
     conn = get_conn()
-    if kind == 'work_point':
+    if mode == 'replace':
+        _clear_req(conn, parsed_year)
+    base = {}
+    if mode != 'replace':
+        for r in conn.execute(
+                "SELECT quarter, MAX(seq) m FROM req_items WHERE year=? GROUP BY quarter",
+                (parsed_year,)).fetchall():
+            base[r['quarter']] = r['m'] or 0
+    for it in items:
+        q = it['quarter']
+        base[q] = base.get(q, 0) + 1
         conn.execute(
-            "INSERT INTO work_points(year, title, content, created_at) VALUES(?,?,?,?)",
-            (year, request.form.get('title', '').strip(),
-             request.form.get('content', '').strip(), now_str()))
-    else:
-        conn.execute(
-            "INSERT INTO task_items(year, title, requirement, due_date, scope, action_type, "
-            "keyword, suggestion, created_at) VALUES(?,?,?,?,?,?,?,?,?)",
-            (year, request.form.get('title', '').strip(),
-             request.form.get('requirement', '').strip(),
-             request.form.get('due_date', ''), 'all',
-             request.form.get('action_type', ''), request.form.get('keyword', '').strip(),
-             request.form.get('suggestion', '').strip(), now_str()))
+            "INSERT INTO req_items(year, quarter, seq, text, start_date, end_date, keywords, "
+            "source, enabled, created_at) VALUES(?,?,?,?,?,?,?,?,1,?)",
+            (parsed_year, q, base[q], it['text'], it['start_date'], it['end_date'],
+             ','.join(it['keywords']), text[:200], now_str()))
     conn.commit()
     conn.close()
-    checker.compute_all(year)
-    flash('已保存，并已同步刷新各支部核查结果', 'success')
+    ids = _recompute_all(parsed_year)
+    qn = {}
+    for it in items:
+        qn[it['quarter']] = qn.get(it['quarter'], 0) + 1
+    parts = '、'.join('第%s季度 %d 条' % ('一二三四'[q - 1], n) for q, n in sorted(
+        qn.items(), key=lambda kv: (kv[0] is None, kv[0] or 0)))
+    flash('已识别 %d 条核查要求（%s），年度 %d；已对 %d 个挂接手册的支部完成核查。'
+          % (len(items), parts, parsed_year, len(ids)), 'success')
+    return redirect(url_for('points', year=parsed_year))
+
+
+@app.route('/points/req/edit/<int:rid>', methods=['POST'])
+def req_edit(rid):
+    year = current_year()
+    text = (request.form.get('text') or '').strip()
+    quarter = request.form.get('quarter', type=int)
+    start = (request.form.get('start_date') or '').strip()
+    end = (request.form.get('end_date') or '').strip()
+    kws = (request.form.get('keywords') or '').strip()
+    conn = get_conn()
+    row = conn.execute("SELECT * FROM req_items WHERE id=?", (rid,)).fetchone()
+    if row is None:
+        conn.close()
+        flash('条目不存在', 'error')
+        return redirect(url_for('points', year=year))
+    y = row['year']
+    if not text:
+        conn.close()
+        flash('要求原文不能为空', 'error')
+        return redirect(url_for('points', year=y))
+    if not start and not end:
+        s, e, _ = req_parser._extract_dates(text, y)
+        start = s.isoformat() if s else ''
+        end = e.isoformat() if e else ''
+    if not kws:
+        kws = ','.join(req_parser.extract_keywords(text))
+    conn.execute(
+        "UPDATE req_items SET text=?, quarter=?, start_date=?, end_date=?, keywords=? WHERE id=?",
+        (text, quarter, start, end, kws, rid))
+    conn.commit()
+    conn.close()
+    _recompute_all(y)
+    flash('已保存修改并重新核查', 'success')
+    return redirect(url_for('points', year=y))
+
+
+@app.route('/points/req/delete/<int:rid>', methods=['POST'])
+def req_delete(rid):
+    year = current_year()
+    conn = get_conn()
+    row = conn.execute("SELECT year FROM req_items WHERE id=?", (rid,)).fetchone()
+    if row:
+        y = row['year']
+        conn.execute("DELETE FROM req_items WHERE id=?", (rid,))
+        conn.execute("DELETE FROM req_checks WHERE req_id=?", (rid,))
+        conn.execute("DELETE FROM alerts WHERE year=? AND rule_key=?", (y, 'req_%d' % rid))
+        conn.commit()
+        conn.close()
+        _recompute_all(y)
+        flash('已删除该条核查要求', 'success')
+        return redirect(url_for('points', year=y))
+    conn.close()
+    flash('条目不存在', 'error')
     return redirect(url_for('points', year=year))
 
 
-@app.route('/points/edit/<kind>/<int:pid>', methods=['GET', 'POST'])
-def points_edit(kind, pid):
+@app.route('/points/req/clear', methods=['POST'])
+def req_clear():
     year = current_year()
-    table = 'work_points' if kind == 'work_point' else 'task_items'
     conn = get_conn()
-    if request.method == 'POST':
-        if kind == 'work_point':
-            conn.execute("UPDATE work_points SET title=?, content=? WHERE id=?",
-                         (request.form.get('title', '').strip(),
-                          request.form.get('content', '').strip(), pid))
-        else:
-            conn.execute(
-                "UPDATE task_items SET title=?, requirement=?, due_date=?, action_type=?, "
-                "keyword=?, suggestion=? WHERE id=?",
-                (request.form.get('title', '').strip(),
-                 request.form.get('requirement', '').strip(),
-                 request.form.get('due_date', ''), request.form.get('action_type', ''),
-                 request.form.get('keyword', '').strip(),
-                 request.form.get('suggestion', '').strip(), pid))
-        conn.commit()
-        conn.close()
-        checker.compute_all(year)
-        flash('已修改，并已同步刷新核查结果', 'success')
-        return redirect(url_for('points', year=year))
-    item = conn.execute(f"SELECT * FROM {table} WHERE id=?", (pid,)).fetchone()
-    conn.close()
-    return render_template('points_edit.html', kind=kind, item=item)
-
-
-@app.route('/points/delete/<kind>/<int:pid>', methods=['POST'])
-def points_delete(kind, pid):
-    year = current_year()
-    table = 'work_points' if kind == 'work_point' else 'task_items'
-    conn = get_conn()
-    conn.execute(f"DELETE FROM {table} WHERE id=?", (pid,))
+    _clear_req(conn, year)
     conn.commit()
     conn.close()
-    checker.compute_all(year)
-    flash('已删除，并已同步刷新核查结果', 'success')
+    _recompute_all(year)
+    flash('已清空 %d 年度的全部核查要求', 'success')
+    return redirect(url_for('points', year=year))
+
+
+@app.route('/points/legacy/convert', methods=['POST'])
+def points_legacy_convert():
+    """把旧版「任务清单」转成核查要求，并移除旧任务。"""
+    year = current_year()
+    conn = get_conn()
+    tasks = conn.execute(
+        "SELECT * FROM task_items WHERE year=? ORDER BY COALESCE(due_date,'9999'), id",
+        (year,)).fetchall()
+    n = 0
+    base = {}
+    for r in conn.execute(
+            "SELECT quarter, MAX(seq) m FROM req_items WHERE year=? GROUP BY quarter",
+            (year,)).fetchall():
+        base[r['quarter']] = r['m'] or 0
+    for t in tasks:
+        text = (t['title'] or '').strip()
+        if t['requirement']:
+            text += '（%s）' % t['requirement'].strip()
+        if not text:
+            continue
+        s, e, _ = req_parser._extract_dates(text, year)
+        start = (t['due_date'] or (s.isoformat() if s else '')).strip()
+        end = (t['due_date'] or (e.isoformat() if e else '')).strip()
+        q = None
+        if start:
+            try:
+                q = (int(start[5:7]) - 1) // 3 + 1
+            except ValueError:
+                q = None
+        kws = (t['keyword'] or '').strip() or ','.join(req_parser.extract_keywords(text))
+        base[q] = base.get(q, 0) + 1
+        conn.execute(
+            "INSERT INTO req_items(year, quarter, seq, text, start_date, end_date, keywords, "
+            "source, enabled, created_at) VALUES(?,?,?,?,?,?,?,?,1,?)",
+            (year, q, base[q], text, start, end, kws, '旧版任务清单', now_str()))
+        n += 1
+    conn.execute("DELETE FROM task_items WHERE year=?", (year,))
+    conn.commit()
+    conn.close()
+    _recompute_all(year)
+    flash('已把旧版任务清单 %d 条转为核查要求，并移除旧任务' % n, 'success')
     return redirect(url_for('points', year=year))
 
 
@@ -462,11 +612,11 @@ def attach_upload():
              f'解析成功：活动 {n_acts} 条、党员 {n_mem} 名、手册章节 {n_sec} 项', n_mem))
         conn.commit()
         conn.close()
-        s = checker.compute_branch(branch_id, year)
-        c = content_checker.compute_branch(branch_id, year)
+        s, c, r = _recompute_branch(branch_id, year)
         flash(f'《{fname}》挂接成功：解析出活动 {n_acts} 条、党员 {n_mem} 名、手册章节 {n_sec} 项；'
               f'数量核查 {s["total"]} 项，达标 {s["passed"]}，逾期 {s["overdue"]}；'
-              f'内容核查 符合 {c["ok"]}、不符合 {c["bad"]}、待确认 {c["pend"]}', 'success')
+              f'内容核查 符合 {c["ok"]}、不符合 {c["bad"]}、待确认 {c["pend"]}；'
+              f'党委要求 已落实 {r["ok"]}、时间不符 {r["late"]}、未落实 {r["miss"]}', 'success')
     except Exception as e:
         conn.execute(
             "INSERT INTO manual_files(branch_id, year, file_path, file_name, uploaded_at, "
@@ -498,13 +648,15 @@ def attach_delete(fid):
                           (f['branch_id'], f['year']))
             conn2.execute("DELETE FROM content_checks WHERE branch_id=? AND year=?",
                           (f['branch_id'], f['year']))
-            conn2.execute("DELETE FROM alerts WHERE branch_id=? AND year=? AND rule_key LIKE 'content_%'",
+            conn2.execute("DELETE FROM req_checks WHERE branch_id=? AND year=?",
+                          (f['branch_id'], f['year']))
+            conn2.execute("DELETE FROM alerts WHERE branch_id=? AND year=? AND "
+                          "(rule_key LIKE 'content_%' OR rule_key LIKE 'req_%')",
                           (f['branch_id'], f['year']))
             conn2.commit()
             conn2.close()
         else:
-            checker.compute_branch(f['branch_id'], f['year'])
-            content_checker.compute_branch(f['branch_id'], f['year'])
+            _recompute_branch(f['branch_id'], f['year'])
         flash(f'已移除《{f["file_name"]}》', 'success')
         return redirect(url_for('branch_detail', branch_id=f['branch_id'], year=year, tab='files'))
     conn.close()
@@ -704,7 +856,7 @@ def remove_demo():
     rows = conn.execute("SELECT id FROM branches WHERE code='SAMPLE'").fetchall()
     for r in rows:
         for t in ('activities', 'self_checks', 'alerts', 'manual_files', 'emails',
-                  'manual_sections', 'content_checks'):
+                  'manual_sections', 'content_checks', 'req_checks'):
             conn.execute(f"DELETE FROM {t} WHERE branch_id=?", (r['id'],))
         conn.execute("DELETE FROM branches WHERE id=?", (r['id'],))
     conn.commit()

@@ -56,6 +56,14 @@
       <div class="s-val num">{{ cc.stats.pend }}</div>
       <div class="s-lab">待确认</div>
     </div>
+    <div class="stat green">
+      <div class="s-val num">{{ rq.stats.ok }}<span class="muted" style="font-size:14px">/{{ rq.stats.total }}</span></div>
+      <div class="s-lab">党委要求已落实</div>
+    </div>
+    <div class="stat red">
+      <div class="s-val num">{{ rq.stats.miss + rq.stats.late }}</div>
+      <div class="s-lab">要求未落实</div>
+    </div>
   </div>
 </div>
 
@@ -92,6 +100,8 @@
   </div></div>
   {% else %}
   {% from "_content.html" import content_overview %}
+  {% from "_req.html" import req_card %}
+  {{ req_card(rq, branch, year) }}
   {{ content_overview(cc, branch, year) }}
 
   <div class="card">
@@ -167,30 +177,6 @@
     </div>
   </div>
 
-  {% if tasks %}
-  <div class="card">
-    <div class="card-head">
-      <h2>{{ icon('list', 17) }} 党委任务落实情况</h2>
-      <span class="hint">来自「要点与任务」里录入的任务清单</span>
-    </div>
-    <div class="card-body tight table-wrap">
-      <table>
-        <thead><tr><th style="width:260px">任务</th><th>要求</th><th style="width:110px">截止</th><th style="width:110px">状态</th><th>情况</th></tr></thead>
-        <tbody>
-          {% for t in tasks %}
-          <tr>
-            <td><b>{{ t.title }}</b></td>
-            <td class="small muted">{{ t.requirement }}</td>
-            <td class="nowrap">{{ t.due_date or '—' }}</td>
-            <td><span class="pill {{ t.cls }}">{{ t.status }}</span></td>
-            <td class="small">{{ t.evidence }}</td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-  </div>
-  {% endif %}
   {% endif %}
 
 {% elif tab == 'info' %}
