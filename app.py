@@ -3,6 +3,7 @@
 import os
 import csv
 import io
+import json
 import datetime
 from urllib.parse import urlencode, quote
 
@@ -55,6 +56,16 @@ def _redirect_back(default_endpoint='overview', **kw):
     if ref and ref.startswith('/'):
         return redirect(ref)
     return redirect(url_for(default_endpoint, **kw))
+
+
+def _save_sections(conn, branch_id, year, sections):
+    """把解析出的手册正文章节整份替换写入。"""
+    conn.execute("DELETE FROM manual_sections WHERE branch_id=? AND year=?", (branch_id, year))
+    for key, data in (sections or {}).items():
+        conn.execute(
+            "INSERT INTO manual_sections(branch_id, year, key, data, updated_at) "
+            "VALUES(?,?,?,?,?)",
+            (branch_id, year, key, json.dumps(data, ensure_ascii=False), now_str()))
 
 
 # ---------- 概览 ----------
@@ -154,7 +165,7 @@ def branch_edit(branch_id):
 def branch_delete(branch_id):
     year = current_year()
     conn = get_conn()
-    for t in ('activities', 'self_checks', 'alerts', 'manual_files', 'emails'):
+    for t in ('activities', 'self_checks', 'alerts', 'manual_files', 'emails', 'manual_sections'):
         conn.execute(f"DELETE FROM {t} WHERE branch_id=?", (branch_id,))
     conn.execute("DELETE FROM branches WHERE id=?", (branch_id,))
     conn.commit()
@@ -167,6 +178,7 @@ def branch_delete(branch_id):
 def branch_detail(branch_id):
     year = current_year()
     tab = request.args.get('tab', 'checks')
+    sub = request.args.get('sub', '')
     conn = get_conn()
     branch = conn.execute("SELECT * FROM branches WHERE id=?", (branch_id,)).fetchone()
     if branch is None:
@@ -197,11 +209,13 @@ def branch_detail(branch_id):
     conn.close()
 
     total = stats['total'] or 0
+    manual = vm.manual_view(branch_id, year)
     return render_template(
-        'branch.html', branch=branch, tab=tab, files=files, emails=emails,
+        'branch.html', branch=branch, tab=tab, sub=sub, files=files, emails=emails,
         grid=vm.build_grid(branch_id, year), tasks=vm.task_rows(branch_id, year),
         overdue=vm.overdue_list(branch_id, year),
         groups=vm.activities_grouped(branch_id, year),
+        manual=manual,
         stats=dict(total=total, passed=stats['passed'], overdue=stats['overdue'],
                    ongoing=stats['ongoing'],
                    rate=round(stats['passed'] / total * 100) if total else None,
@@ -401,17 +415,19 @@ def attach_upload():
                 "VALUES(:branch_id,:year,:file_id,:type,:act_date,:act_year,:act_month,:place,:host,:recorder,"
                 ":should_num,:actual_num,:topic,:speaker,:attendees,:leave_note,:body)",
                 dict(a, branch_id=branch_id, year=year, file_id=None))
+        _save_sections(conn, branch_id, year, res.get('sections'))
         n_acts = len(res['activities'])
         n_mem = len(res['members'])
+        n_sec = len(res.get('sections') or {})
         conn.execute(
             "INSERT INTO manual_files(branch_id, year, file_path, file_name, uploaded_at, "
             "parse_status, parse_detail, member_count) VALUES(?,?,?,?,?,?,?,?)",
             (branch_id, year, src, fname, now_str(), 'ok',
-             f'解析成功：活动 {n_acts} 条、党员 {n_mem} 名', n_mem))
+             f'解析成功：活动 {n_acts} 条、党员 {n_mem} 名、手册章节 {n_sec} 项', n_mem))
         conn.commit()
         conn.close()
         s = checker.compute_branch(branch_id, year)
-        flash(f'《{fname}》挂接成功：解析出活动 {n_acts} 条、党员 {n_mem} 名；'
+        flash(f'《{fname}》挂接成功：解析出活动 {n_acts} 条、党员 {n_mem} 名、手册章节 {n_sec} 项；'
               f'核查 {s["total"]} 项，达标 {s["passed"]}，逾期 {s["overdue"]}', 'success')
     except Exception as e:
         conn.execute(
@@ -440,6 +456,8 @@ def attach_delete(fid):
         if left == 0:
             conn2 = get_conn()
             checker.clear_branch(conn2, f['branch_id'], f['year'])
+            conn2.execute("DELETE FROM manual_sections WHERE branch_id=? AND year=?",
+                          (f['branch_id'], f['year']))
             conn2.commit()
             conn2.close()
         else:
@@ -569,7 +587,7 @@ def remove_demo():
     conn = get_conn()
     rows = conn.execute("SELECT id FROM branches WHERE code='SAMPLE'").fetchall()
     for r in rows:
-        for t in ('activities', 'self_checks', 'alerts', 'manual_files', 'emails'):
+        for t in ('activities', 'self_checks', 'alerts', 'manual_files', 'emails', 'manual_sections'):
             conn.execute(f"DELETE FROM {t} WHERE branch_id=?", (r['id'],))
         conn.execute("DELETE FROM branches WHERE id=?", (r['id'],))
     conn.commit()

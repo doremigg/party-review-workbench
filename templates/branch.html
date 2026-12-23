@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
 
-{% block page_title %}{{ branch.name }}<span class="sub">{{ year }} 年度 · 逐项自查</span>{% endblock %}
+{% block page_title %}{{ branch.name }}<span class="sub">{{ year }} 年度 · 动态核查与手册内容</span>{% endblock %}
 
 {% block page_actions %}
 <a class="btn sm" href="{{ url_for('branch_edit', branch_id=branch.id, year=year) }}">{{ icon('edit', 15) }} 编辑支部</a>
@@ -53,13 +53,19 @@
 
 <div class="tabs">
   <a class="tab {{ 'active' if tab == 'checks' }}" href="{{ url_for('branch_detail', branch_id=branch.id, year=year, tab='checks') }}">
-    {{ icon('grid', 16) }} 自查表 <span class="cnt">{{ stats.total }}</span>
+    {{ icon('grid', 16) }} 动态核查 <span class="cnt">{{ stats.total }}</span>
+  </a>
+  <a class="tab {{ 'active' if tab == 'info' }}" href="{{ url_for('branch_detail', branch_id=branch.id, year=year, tab='info') }}">
+    {{ icon('book', 16) }} 党支部情况
   </a>
   <a class="tab {{ 'active' if tab == 'acts' }}" href="{{ url_for('branch_detail', branch_id=branch.id, year=year, tab='acts') }}">
-    {{ icon('list', 16) }} 活动记录 <span class="cnt">{{ stats.acts }}</span>
+    {{ icon('list', 16) }} 党支部活动记录 <span class="cnt">{{ stats.acts }}</span>
+  </a>
+  <a class="tab {{ 'active' if tab == 'summary' }}" href="{{ url_for('branch_detail', branch_id=branch.id, year=year, tab='summary') }}">
+    {{ icon('chart', 16) }} 党支部工作情况汇总
   </a>
   <a class="tab {{ 'active' if tab == 'files' }}" href="{{ url_for('branch_detail', branch_id=branch.id, year=year, tab='files') }}">
-    {{ icon('folder', 16) }} 提交文件 <span class="cnt">{{ files|length }}</span>
+    {{ icon('folder', 16) }} 版本记录 <span class="cnt">{{ files|length }}</span>
   </a>
   <a class="tab {{ 'active' if tab == 'emails' }}" href="{{ url_for('branch_detail', branch_id=branch.id, year=year, tab='emails') }}">
     {{ icon('mail', 16) }} 邮件记录 <span class="cnt">{{ emails|length }}</span>
@@ -176,56 +182,20 @@
   {% endif %}
   {% endif %}
 
+{% elif tab == 'info' %}
+  {% include 'branch_info.html' %}
+
 {% elif tab == 'acts' %}
-  <div class="card">
-    <div class="card-head">
-      <h2>{{ icon('list', 17) }} 解析出的活动记录</h2>
-      <span class="hint">按月排列；点“展开”可看正文和参加人员</span>
-    </div>
-    <div class="card-body tight">
-      {% if groups %}
-        {% for g in groups %}
-        <div class="tl-month">{{ icon('calendar', 15) }} {{ g.label }} <span class="muted small">（{{ g['items']|length }} 条）</span></div>
-        {% for a in g['items'] %}
-        <div class="tl-item">
-          <div class="tl-top">
-            <span class="pill brand">{{ a.type }}</span>
-            <span class="tl-date">{{ a.act_date or '日期未填' }}</span>
-            {% if a.place %}<span class="tl-meta">地点：{{ a.place }}</span>{% endif %}
-            {% if a.host %}<span class="tl-meta">主持：{{ a.host }}</span>{% endif %}
-            {% if a.recorder %}<span class="tl-meta">记录：{{ a.recorder }}</span>{% endif %}
-            {% if a.speaker %}<span class="tl-meta">主讲：{{ a.speaker }}</span>{% endif %}
-            {% if a.should_num or a.actual_num %}
-            <span class="tl-meta">应到 {{ a.should_num or '—' }} / 实到 {{ a.actual_num or '—' }}</span>
-            {% endif %}
-          </div>
-          {% if a.topic %}<div class="tl-topic">{{ a.topic }}</div>{% endif %}
-          {% if a.body or a.attendees or a.leave_note %}
-          <details class="tl-more">
-            <summary>展开内容</summary>
-            {% if a.attendees %}<div class="tl-body"><b>参加人员：</b>{{ a.attendees }}</div>{% endif %}
-            {% if a.leave_note %}<div class="tl-body"><b>请假：</b>{{ a.leave_note }}</div>{% endif %}
-            {% if a.body %}<div class="tl-body">{{ a.body }}</div>{% endif %}
-          </details>
-          {% endif %}
-        </div>
-        {% endfor %}
-        {% endfor %}
-      {% else %}
-      <div class="empty">
-        <div class="e-icon">{{ icon('inbox', 30) }}</div>
-        <div class="e-title">没有解析到活动记录</div>
-        <div class="e-sub">请确认手册里“活动记录”部分按标准表格填写（时间 / 地点 / 主持人 / 记录人 / 参加人数 / 主要内容）</div>
-      </div>
-      {% endif %}
-    </div>
-  </div>
+  {% include 'branch_acts.html' %}
+
+{% elif tab == 'summary' %}
+  {% include 'branch_summary.html' %}
 
 {% elif tab == 'files' %}
   <div class="card">
     <div class="card-head">
       <h2>{{ icon('upload', 17) }} 上传新版本手册</h2>
-      <span class="hint">重复上传会自动替换该支部本年度的解析结果</span>
+      <span class="hint">每次上传都会在下面留一条版本记录，并自动替换该支部本年度的解析结果</span>
     </div>
     <div class="card-body">
       <form method="post" action="{{ url_for('attach_upload') }}" enctype="multipart/form-data">
@@ -248,7 +218,7 @@
   </div>
 
   <div class="card">
-    <div class="card-head"><h2>{{ icon('folder', 17) }} 已提交文件</h2></div>
+    <div class="card-head"><h2>{{ icon('folder', 17) }} 版本记录</h2><span class="hint">共 {{ files|length }} 个版本，最新的在最上面</span></div>
     <div class="card-body tight table-wrap">
       {% if files %}
       <table class="table-min">

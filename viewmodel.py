@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """视图模型：把核查结果整理成页面直接可用的结构（网格、热力图、催办清单、指标）。"""
 import datetime
+import json
 from db import get_conn
 
 UNIT_LABEL = {'month': '每月', 'quarter': '每季度', 'year': '每年', 'task': '党委任务'}
@@ -224,3 +225,141 @@ def activities_grouped(branch_id, year):
             order.append(m)
         groups[m]['items'].append(a)
     return [groups[m] for m in order]
+
+
+# ---------- 手册正文（党支部情况 / 活动记录 / 工作情况汇总） ----------
+# （一）党支部情况
+INFO_META = [
+    ('basic_info', '党支部基本情况'),
+    ('work_points', '党支部年度工作要点'),
+    ('plan', '党支部“三会一课”年度计划'),
+    ('members', '党员基本情况'),
+    ('applicants', '入党申请人基本情况'),
+    ('dues', '党员交纳党费情况'),
+    ('training', '党员集中学习培训情况'),
+]
+
+# （二）党支部活动记录（按手册里的七类）
+ACT_META = [
+    ('党员大会', '支部党员大会'),
+    ('支委会', '支部委员会会议'),
+    ('党小组会', '党小组会'),
+    ('党课', '党课'),
+    ('集体学习', '集体学习讨论'),
+    ('组织生活会', '组织生活会'),
+    ('主题实践', '主题实践活动'),
+]
+
+# （三）党支部工作情况汇总
+SUMMARY_META = [
+    ('act_summary', '党支部活动情况'),
+    ('open_affairs', '党支部党务公开情况'),
+    ('year_summary', '党支部年度工作总结'),
+]
+
+
+def load_sections(branch_id, year):
+    """读取某支部某年度手册正文章节：{key: data}。"""
+    conn = get_conn()
+    rows = conn.execute(
+        "SELECT key, data FROM manual_sections WHERE branch_id=? AND year=?",
+        (branch_id, year)).fetchall()
+    conn.close()
+    out = {}
+    for r in rows:
+        try:
+            out[r['key']] = json.loads(r['data']) if r['data'] else None
+        except (ValueError, TypeError):
+            out[r['key']] = None
+    return out
+
+
+def _section_value(key, d):
+    """把某一章压成一句短摘要，显示在子标签上。"""
+    if d is None:
+        return None
+    if key == 'basic_info':
+        v = (d.get('member_text') or '').strip()
+        if v:
+            return v if len(v) <= 16 else '已填'
+        return '已填' if any(d.get(k) for k in ('name', 'founded', 'superior',
+                                                'secretary', 'other_members')) else None
+    if key in ('work_points', 'year_summary'):
+        n = len((d.get('text') or '').strip())
+        return f'{n} 字' if n else None
+    rows = d.get('rows') or []
+    if key == 'plan':
+        return f'{len(rows)} 条'
+    if key in ('members', 'applicants', 'dues'):
+        return f'{len(rows)} 人'
+    if key in ('training', 'act_summary', 'open_affairs', 'criticism'):
+        return f'{len(rows)} 条'
+    return None
+
+
+def _training_by_person(d):
+    """培训记录按人汇总：姓名 / 记录数 / 累计学时。"""
+    rows = d.get('rows') or []
+    agg, order = {}, []
+    for r in rows:
+        name = (r[1] if len(r) > 1 else '').strip()
+        if not name:
+            continue
+        if name not in agg:
+            agg[name] = dict(name=name, times=0, hours='')
+            order.append(name)
+        agg[name]['times'] += 1
+        hours = (r[-1] if r else '').strip()
+        if hours:
+            agg[name]['hours'] = hours
+    return [agg[n] for n in order]
+
+
+def _build_items(meta, sections, with_person=False):
+    items = []
+    for i, (key, title) in enumerate(meta, 1):
+        d = sections.get(key)
+        value = _section_value(key, d)
+        item = dict(key=key, no=i, title=title, data=d, has=d is not None,
+                    value=value, badge=value or ('未提取' if d is None else ''))
+        if with_person and key == 'training' and d:
+            item['by_person'] = _training_by_person(d)
+        items.append(item)
+    return items
+
+
+def activity_categories(branch_id, year):
+    """活动记录按手册七类分组；未填日期的空白模板单独计数。"""
+    conn = get_conn()
+    acts = conn.execute(
+        "SELECT * FROM activities WHERE branch_id=? AND year=? "
+        "ORDER BY COALESCE(act_month, 99), act_date, id", (branch_id, year)).fetchall()
+    conn.close()
+    by_type = {}
+    for a in acts:
+        by_type.setdefault(a['type'], []).append(dict(a))
+    out = []
+    for i, (atype, title) in enumerate(ACT_META, 1):
+        items = by_type.get(atype, [])
+        dated = [x for x in items if x['act_month']]
+        blank = len(items) - len(dated)
+        if dated:
+            badge = f'{len(dated)} 次'
+        elif blank:
+            badge = '未填写'
+        else:
+            badge = '无记录'
+        out.append(dict(key=atype, no=i, title=title, items=dated, blank=blank,
+                        count=len(dated), has=bool(items), value=badge, badge=badge))
+    return out
+
+
+def manual_view(branch_id, year):
+    """支部详情页三个手册标签所需的全部数据。"""
+    sections = load_sections(branch_id, year)
+    return dict(
+        info=_build_items(INFO_META, sections, with_person=True),
+        acts=activity_categories(branch_id, year),
+        summary=_build_items(SUMMARY_META, sections),
+        criticism=sections.get('criticism'),
+    )

@@ -132,6 +132,14 @@ CREATE TABLE IF NOT EXISTS emails (
   created_at TEXT,
   sent_at TEXT
 );
+CREATE TABLE IF NOT EXISTS manual_sections (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  branch_id INTEGER,
+  year INTEGER,
+  key TEXT,
+  data TEXT,
+  updated_at TEXT
+);
 """
 
 # 规定动作规则（来自大红本手册频次要求；enabled 可在「系统设置」里关掉）
@@ -177,6 +185,10 @@ def migrate(conn):
     _add_col(conn, 'branches', 'discipline_member', 'discipline_member TEXT')
     _add_col(conn, 'branches', 'deputy_secretary', 'deputy_secretary TEXT')
     _add_col(conn, 'branches', 'member_total', 'member_total INTEGER')
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS manual_sections ("
+        "id INTEGER PRIMARY KEY AUTOINCREMENT, branch_id INTEGER, year INTEGER, "
+        "key TEXT, data TEXT, updated_at TEXT)")
 
 
 def init_db():

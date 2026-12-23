@@ -445,9 +445,66 @@ details.tl-more[open] > summary::before { content: "▾ "; }
 
 .scroll-x { overflow-x: auto; }
 
+/* ---------- 二级子标签（手册章节） ---------- */
+.subtabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+.subtab {
+  display: inline-flex; align-items: center; gap: 7px;
+  padding: 7px 13px; border-radius: 999px; border: 1px solid var(--line);
+  background: #fff; color: var(--ink-2); font-size: 13.5px; white-space: nowrap;
+  transition: border-color .12s, color .12s, background .12s;
+}
+.subtab:hover { border-color: var(--brand); color: var(--brand); text-decoration: none; }
+.subtab.active { background: var(--brand); border-color: var(--brand); color: #fff; font-weight: 600; }
+.subtab .no {
+  width: 20px; height: 20px; border-radius: 50%; flex: 0 0 auto;
+  background: var(--line-2); color: var(--ink-3);
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 11.5px; font-weight: 700;
+}
+.subtab.active .no { background: rgba(255, 255, 255, .24); color: #fff; }
+.subtab .cnt {
+  background: var(--line-2); color: var(--ink-3); border-radius: 999px;
+  padding: 0 7px; font-size: 11.5px; font-weight: 600;
+}
+.subtab.active .cnt { background: rgba(255, 255, 255, .24); color: #fff; }
+.subtab .cnt.miss { color: var(--ink-4); font-weight: 400; }
+.subtab.active .cnt.miss { color: rgba(255, 255, 255, .8); }
+
+.sec-no {
+  width: 24px; height: 24px; border-radius: 50%; flex: 0 0 auto;
+  background: var(--brand-50); color: var(--brand);
+  display: inline-flex; align-items: center; justify-content: center;
+  font-weight: 700; font-size: 12.5px;
+}
+
+/* ---------- 手册内容展示 ---------- */
+.kv-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px 24px; }
+.kv { padding: 8px 0; border-bottom: 1px dashed var(--line); }
+.kv .k { font-size: 12px; color: var(--ink-3); }
+.kv .v { font-size: 14px; color: var(--ink); margin-top: 2px; word-break: break-word; }
+.wp-text { white-space: pre-wrap; line-height: 1.9; color: var(--ink-2); font-size: 14px; }
+
+.manual-scroll { max-height: 460px; overflow: auto; border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.manual-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; }
+.manual-table th, .manual-table td {
+  border-bottom: 1px solid var(--line-2); border-right: 1px solid var(--line-2);
+  padding: 8px 11px; text-align: left; vertical-align: top;
+}
+.manual-table th {
+  background: #FAFBFC; font-weight: 600; color: var(--ink-2); white-space: nowrap;
+  position: sticky; top: 0; z-index: 1; border-bottom: 1px solid var(--line);
+}
+.manual-table th:last-child, .manual-table td:last-child { border-right: none; }
+.manual-table td:first-child { white-space: nowrap; }
+.manual-table.col-time td:nth-child(2) { white-space: nowrap; }
+.manual-table tbody tr:last-child td { border-bottom: none; }
+.manual-table tbody tr:nth-child(even) td { background: #FCFCFD; }
+.manual-table tbody tr:hover td { background: #F7F9FC; }
+
 /* ---------- 响应式 ---------- */
 @media (max-width: 1100px) {
   .mail-layout { grid-template-columns: 1fr; }
+  .kv-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 980px) {
   .kpi-grid { grid-template-columns: repeat(2, 1fr); }
@@ -467,4 +524,5 @@ details.tl-more[open] > summary::before { content: "▾ "; }
   .kpi-grid { grid-template-columns: repeat(2, 1fr); }
   .form-grid, .form-grid-3 { grid-template-columns: 1fr; }
   .grid-table th.rulecol { width: 150px; }
+  .kv-grid { grid-template-columns: 1fr; }
 }

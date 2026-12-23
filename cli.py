@@ -13,6 +13,7 @@
 """
 import os
 import sys
+import json
 import argparse
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -131,17 +132,25 @@ def cmd_attach(args):
             "VALUES(:branch_id,:year,:file_id,:type,:act_date,:act_year,:act_month,:place,:host,:recorder,"
             ":should_num,:actual_num,:topic,:speaker,:attendees,:leave_note,:body)",
             dict(a, branch_id=b['id'], year=year, file_id=None))
+    conn.execute("DELETE FROM manual_sections WHERE branch_id=? AND year=?", (b['id'], year))
+    sections = res.get('sections') or {}
+    for key, data in sections.items():
+        conn.execute(
+            "INSERT INTO manual_sections(branch_id, year, key, data, updated_at) VALUES(?,?,?,?,?)",
+            (b['id'], year, key, json.dumps(data, ensure_ascii=False), db.now_str()))
     conn.execute(
         "INSERT INTO manual_files(branch_id, year, file_path, file_name, uploaded_at, parse_status, "
         "parse_detail, member_count) VALUES(?,?,?,?,?,?,?,?)",
         (b['id'], year, path, os.path.basename(path), db.now_str(), 'ok',
-         f'解析成功：活动 {len(res["activities"])} 条、党员 {len(res["members"])} 名',
+         f'解析成功：活动 {len(res["activities"])} 条、党员 {len(res["members"])} 名、'
+         f'手册章节 {len(sections)} 项',
          len(res['members'])))
     conn.commit()
     conn.close()
     s = checker.compute_branch(b['id'], year)
     print(f"已挂接 {os.path.basename(path)} → {b['name']}（{year}）：解析活动 {len(res['activities'])} 条、"
-          f"党员 {len(res['members'])} 名；重算后达标 {s['passed']}/{s['total']}，逾期 {s['overdue']}")
+          f"党员 {len(res['members'])} 名、手册章节 {len(sections)} 项；"
+          f"重算后达标 {s['passed']}/{s['total']}，逾期 {s['overdue']}")
 
 
 def cmd_reset(args):
@@ -179,6 +188,7 @@ def main():
     if not args.cmd:
         p.print_help()
         return
+    db.init_db()  # 保证表结构是最新的
     {
         'branches': cmd_branches,
         'check': cmd_check,

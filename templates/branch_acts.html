@@ -1,0 +1,65 @@
+{# 标签页：党支部活动记录（手册第二部分 1~7 类） #}
+{% from "_subtabs.html" import subtabs, no_manual, manual_table %}
+
+{% if not files %}
+  {{ no_manual(branch, year) }}
+{% else %}
+  {% set cur = (manual.acts | selectattr('key', 'equalto', sub) | list | first) or manual.acts[0] %}
+  {{ subtabs(manual.acts, 'acts', cur.key, branch, year) }}
+
+  <div class="card">
+    <div class="card-head">
+      <h2><span class="sec-no">{{ cur.no }}</span> {{ cur.title }}</h2>
+      <span class="hint">
+        {% if cur.count %}共 {{ cur.count }} 次记录，点“展开内容”可看正文和参加人员
+        {% elif cur.blank %}手册里这一部分的表格是空白模板，尚未填写
+        {% else %}手册里没有这一部分{% endif %}
+      </span>
+    </div>
+    <div class="card-body tight">
+      {% if cur['items'] %}
+        {% for a in cur['items'] %}
+        <div class="tl-item">
+          <div class="tl-top">
+            <span class="tl-date">{{ a.act_date or '日期未填' }}</span>
+            {% if a.place %}<span class="tl-meta">地点：{{ a.place }}</span>{% endif %}
+            {% if a.host %}<span class="tl-meta">主持：{{ a.host }}</span>{% endif %}
+            {% if a.recorder %}<span class="tl-meta">记录：{{ a.recorder }}</span>{% endif %}
+            {% if a.speaker %}<span class="tl-meta">主讲：{{ a.speaker }}</span>{% endif %}
+            {% if a.should_num or a.actual_num %}
+            <span class="tl-meta">应到 {{ a.should_num or '—' }} / 实到 {{ a.actual_num or '—' }}</span>
+            {% endif %}
+          </div>
+          {% if a.topic %}<div class="tl-topic">{{ a.topic }}</div>{% endif %}
+          {% if a.body or a.attendees or a.leave_note %}
+          <details class="tl-more">
+            <summary>展开内容</summary>
+            {% if a.attendees %}<div class="tl-body"><b>参加人员：</b>{{ a.attendees }}</div>{% endif %}
+            {% if a.leave_note %}<div class="tl-body"><b>请假：</b>{{ a.leave_note }}</div>{% endif %}
+            {% if a.body %}<div class="tl-body">{{ a.body }}</div>{% endif %}
+          </details>
+          {% endif %}
+        </div>
+        {% endfor %}
+      {% else %}
+      <div class="empty">
+        <div class="e-icon">{{ icon('inbox', 30) }}</div>
+        <div class="e-title">{% if cur.blank %}手册里这一部分还没填写{% else %}手册里没有“{{ cur.title }}”记录{% endif %}</div>
+        <div class="e-sub">{% if cur.blank %}表格是空白模板，支部书记填写后重新上传即可自动显示{% else %}如已填写，请确认手册中该部分按标准表格（时间 / 地点 / 主持人 / 记录人 / 参加人数 / 主要内容）录入{% endif %}</div>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+
+  {% if cur.key == '组织生活会' and manual.criticism %}
+  <div class="card">
+    <div class="card-head">
+      <h2>{{ icon('users', 17) }} 批评与自我批评情况</h2>
+      <span class="hint">来自手册组织生活会附表，共 {{ manual.criticism.rows|length }} 人</span>
+    </div>
+    <div class="card-body">
+      {{ manual_table(manual.criticism.headers, manual.criticism.rows) }}
+    </div>
+  </div>
+  {% endif %}
+{% endif %}

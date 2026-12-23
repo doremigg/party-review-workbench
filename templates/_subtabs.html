@@ -1,0 +1,42 @@
+{# 二级子标签：items 需含 key / no / title / badge / has #}
+{% from "_icons.html" import icon %}
+
+{% macro subtabs(items, tab, active_key, branch, year) %}
+<div class="subtabs">
+  {% for it in items %}
+  <a class="subtab {{ 'active' if it.key == active_key }}"
+     href="{{ url_for('branch_detail', branch_id=branch.id, year=year, tab=tab, sub=it.key) }}">
+    <span class="no">{{ it.no }}</span>{{ it.title }}
+    {% if it.badge %}<span class="cnt {{ 'miss' if not it.has }}">{{ it.badge }}</span>{% endif %}
+  </a>
+  {% endfor %}
+</div>
+{% endmacro %}
+
+{# 手册还没挂接时的统一空状态 #}
+{% macro no_manual(branch, year) %}
+<div class="card"><div class="card-body">
+  <div class="empty">
+    <div class="e-icon">{{ icon('inbox', 32) }}</div>
+    <div class="e-title">这个支部还没有提交手册</div>
+    <div class="e-sub">上传支部书记交来的《党支部工作手册》Word 文件（.docx），这里会自动展示手册里的对应内容</div>
+    <div class="e-act"><a class="btn primary" href="{{ url_for('attach', year=year, branch_id=branch.id) }}">{{ icon('upload', 15) }} 去挂接手册</a></div>
+  </div>
+</div></div>
+{% endmacro %}
+
+{# 手册里的普通表格 #}
+{% macro manual_table(headers, rows, empty_text='该表暂无数据', cls='') %}
+{% if rows %}
+<div class="manual-scroll">
+  <table class="manual-table {{ cls }}">
+    <thead><tr>{% for h in headers %}<th>{{ h }}</th>{% endfor %}</tr></thead>
+    <tbody>
+      {% for row in rows %}<tr>{% for c in row %}<td>{{ c }}</td>{% endfor %}</tr>{% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<div class="empty" style="padding:26px 10px"><div class="e-title" style="font-size:14px">{{ empty_text }}</div></div>
+{% endif %}
+{% endmacro %}

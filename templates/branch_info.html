@@ -1,0 +1,93 @@
+{# 标签页：党支部情况（手册第一部分 1~7 项） #}
+{% from "_subtabs.html" import subtabs, no_manual, manual_table %}
+
+{% if not files %}
+  {{ no_manual(branch, year) }}
+{% else %}
+  {% set cur = (manual.info | selectattr('key', 'equalto', sub) | list | first) or manual.info[0] %}
+  {{ subtabs(manual.info, 'info', cur.key, branch, year) }}
+
+  <div class="card">
+    <div class="card-head">
+      <h2><span class="sec-no">{{ cur.no }}</span> {{ cur.title }}</h2>
+      <span class="hint">{% if cur.has %}{{ cur.value or '已提取' }}{% else %}手册里没有这一部分{% endif %}</span>
+    </div>
+    <div class="card-body">
+      {% if not cur.has %}
+        <div class="muted">手册里没有“{{ cur.title }}”这一部分的内容。</div>
+
+      {% elif cur.key == 'basic_info' %}
+        <div class="kv-grid">
+          <div class="kv"><div class="k">党支部名称</div><div class="v">{{ cur.data.get('name') or '—' }}</div></div>
+          <div class="kv"><div class="k">党员人数</div><div class="v">{{ cur.data.get('member_text') or '—' }}</div></div>
+          <div class="kv"><div class="k">成立时间</div><div class="v">{{ cur.data.get('founded') or '—' }}</div></div>
+          <div class="kv"><div class="k">上一级党组织</div><div class="v">{{ cur.data.get('superior') or '—' }}</div></div>
+          <div class="kv"><div class="k">所属领域类别</div><div class="v">{{ cur.data.get('field') or '—' }}</div></div>
+          <div class="kv"><div class="k">每届任期</div><div class="v">{{ (cur.data.get('term_years') ~ ' 年') if cur.data.get('term_years') else '—' }}</div></div>
+          <div class="kv"><div class="k">本届选举产生时间</div><div class="v">{{ cur.data.get('election_date') or '—' }}</div></div>
+          <div class="kv"><div class="k">本届党支部书记</div><div class="v">{{ cur.data.get('secretary') or '—' }}</div></div>
+          <div class="kv"><div class="k">本届党支部副书记</div><div class="v">{{ cur.data.get('deputy_secretary') or '—' }}</div></div>
+          <div class="kv" style="grid-column: span 2"><div class="k">其他委员</div><div class="v">{{ cur.data.get('other_members') or '—' }}</div></div>
+          <div class="kv"><div class="k">党小组划分</div><div class="v">{{ cur.data.get('groups') or '未划分 / 未填写' }}</div></div>
+        </div>
+        {% if cur.data.get('raw') %}
+        <details style="margin-top:12px">
+          <summary class="small muted" style="cursor:pointer">查看手册原文</summary>
+          <div class="wp-text small" style="margin-top:6px">{% for line in cur.data.get('raw') %}{{ line }}<br>{% endfor %}</div>
+        </details>
+        {% endif %}
+
+      {% elif cur.key == 'work_points' %}
+        <div class="wp-text">{{ cur.data.get('text') }}</div>
+
+      {% elif cur.key == 'plan' %}
+        {% if cur.data.get('note') %}
+        <div class="notice info" style="margin-bottom:12px">{{ icon('info', 16) }} <div>{{ cur.data.get('note') }}</div></div>
+        {% endif %}
+        {% set rows = cur.data.get('rows') or [] %}
+        {% if rows %}
+        <div class="manual-scroll">
+          <table class="manual-table">
+            <thead><tr><th style="width:120px">季度</th><th style="width:90px">月份</th><th style="width:220px">形式</th><th>主要内容</th></tr></thead>
+            <tbody>
+              {% for r in rows %}
+              <tr><td>{{ r.quarter }}</td><td>{{ r.month }}</td><td>{{ r.form }}</td><td>{{ r.content or '—' }}</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% else %}
+        <div class="muted">手册里的年度计划表是空的。</div>
+        {% endif %}
+
+      {% elif cur.key in ('members', 'applicants', 'dues') %}
+        {% set rows = cur.data.get('rows') or [] %}
+        {{ manual_table(cur.data.get('headers') or [], rows,
+                        '本年度暂无入党申请人（手册中该表为空）' if cur.key == 'applicants' else '该表暂无数据') }}
+        {% if cur.key == 'dues' and rows %}
+        <div class="small muted" style="margin-top:8px">共 {{ rows|length }} 名党员；表格较宽，可左右拖动查看 1—12 月的缴纳情况，“-”表示当月未交。</div>
+        {% endif %}
+
+      {% elif cur.key == 'training' %}
+        {% set rows = cur.data.get('rows') or [] %}
+        {% if rows %}
+        <div class="small muted" style="margin-bottom:8px">共 {{ rows|length }} 条培训记录，涉及 {{ cur.by_person|length }} 名党员。按人汇总如下：</div>
+        <div class="manual-scroll" style="margin-bottom:14px">
+          <table class="manual-table">
+            <thead><tr><th style="width:160px">姓名</th><th style="width:140px">参训记录</th><th style="width:160px">累计完成学时</th></tr></thead>
+            <tbody>
+              {% for p in cur.by_person %}<tr><td>{{ p.name }}</td><td>{{ p.times }} 条</td><td>{{ p.hours or '—' }}</td></tr>{% endfor %}
+            </tbody>
+          </table>
+        </div>
+        <details>
+          <summary class="small muted" style="cursor:pointer">展开全部培训明细（{{ rows|length }} 条）</summary>
+          <div style="margin-top:8px">{{ manual_table(cur.data.get('headers') or [], rows) }}</div>
+        </details>
+        {% else %}
+        <div class="muted">手册里没有培训记录。</div>
+        {% endif %}
+      {% endif %}
+    </div>
+  </div>
+{% endif %}
