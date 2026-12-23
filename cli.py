@@ -41,9 +41,13 @@ def _print_overdue(branch_id, year):
 
 def cmd_branches(args):
     conn = db.get_conn()
-    for b in conn.execute("SELECT * FROM branches ORDER BY id"):
+    for b in conn.execute("SELECT * FROM branches ORDER BY COALESCE(sort, 999), id"):
+        k = b.keys()
+        g = lambda f: (b[f] if f in k and b[f] not in (None, '') else '—')
         print(f"{b['id']:>3}  {b['code'] or '--':<6}  {b['name']}"
-              f"  书记={b['secretary_name'] or '未填'}  邮箱={b['secretary_email'] or '未填'}"
+              f"  书记={b['secretary_name'] or '未填'}  副书记={g('deputy_secretary')}"
+              f"  组织={g('org_member')}  宣传={g('propaganda_member')}  纪检={g('discipline_member')}"
+              f"  人数={g('member_total')}  邮箱={b['secretary_email'] or '未填'}"
               f"  党小组={'有' if b['has_group'] else '无'}")
     conn.close()
 

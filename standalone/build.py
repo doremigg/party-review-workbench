@@ -59,6 +59,33 @@ def sample_data():
     }
 
 
+def seed_branches():
+    """把本机数据库里的支部名单注入单文件版作为默认支部（数据库里没有则返回空）。"""
+    if not os.path.exists(DB):
+        return []
+    conn = sqlite3.connect(DB)
+    conn.row_factory = sqlite3.Row
+    out = []
+    for i, r in enumerate(conn.execute('SELECT * FROM branches ORDER BY COALESCE(sort, 999), id').fetchall(), 1):
+        k = r.keys()
+        out.append({
+            'id': i,
+            'name': r['name'],
+            'code': r['code'] or '',
+            'secretary_name': r['secretary_name'] or '',
+            'secretary_email': r['secretary_email'] or '',
+            'org_member': (r['org_member'] if 'org_member' in k else '') or '',
+            'propaganda_member': (r['propaganda_member'] if 'propaganda_member' in k else '') or '',
+            'discipline_member': (r['discipline_member'] if 'discipline_member' in k else '') or '',
+            'deputy_secretary': (r['deputy_secretary'] if 'deputy_secretary' in k else '') or '',
+            'member_total': (r['member_total'] if 'member_total' in k else None),
+            'has_group': 1 if r['has_group'] else 0,
+            'sort': i,
+        })
+    conn.close()
+    return out
+
+
 def main():
     tpl = open(TPL, encoding='utf-8').read()
     css = open(CSS, encoding='utf-8').read()
@@ -66,11 +93,15 @@ def main():
     js = json.dumps(sd, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/')
     html = tpl.replace('/*__STYLE_CSS__*/', css)
     html = html.replace('/*__SAMPLE_DATA__*/null', js)
+    seeds = seed_branches()
+    sjs = json.dumps(seeds, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/')
+    html = html.replace('/*__SEED_BRANCHES__*/null', sjs)
     out_dir = os.path.dirname(os.path.abspath(OUT))
     os.makedirs(out_dir, exist_ok=True)
     with open(OUT, 'w', encoding='utf-8', newline='\n') as fp:
         fp.write(html)
-    print('written', OUT, len(html), 'chars; activities =', len(sd['activities']) if sd else 0)
+    print('written', OUT, len(html), 'chars; activities =', len(sd['activities']) if sd else 0,
+          '; seed branches =', len(seeds))
 
 
 if __name__ == '__main__':

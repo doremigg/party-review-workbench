@@ -36,6 +36,9 @@
 /* ---------- 样例数据（机关党支部样例手册解析结果，仅在点击“载入演示样例”时使用） ---------- */
 var SAMPLE_DATA = /*__SAMPLE_DATA__*/null;
 
+/* ---------- 预置支部名单（构建时从本机数据库注入；没有则用占位支部） ---------- */
+var SEED_BRANCHES = /*__SEED_BRANCHES__*/null;
+
 /* ---------- 图标 ---------- */
 var ICON_PATHS = {
   grid: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
@@ -112,11 +115,13 @@ var LS_KEY = 'party_review_standalone_v1';
 
 function initialState() {
   var cn = ['一', '二', '三', '四', '五', '六', '七', '八'];
+  var seed = (SEED_BRANCHES && SEED_BRANCHES.length) ? SEED_BRANCHES.map(function (b) { return Object.assign({ secretary_email: '', has_group: 0 }, b); }) : cn.map(function (ch, i) {
+    return { id: i + 1, name: '教师第' + ch + '支部', code: 'T' + (i < 9 ? '0' : '') + (i + 1), secretary_name: '', secretary_email: '', org_member: '', propaganda_member: '', discipline_member: '', deputy_secretary: '', member_total: null, has_group: 0, sort: i + 1 };
+  });
   return {
     v: 1,
-    branches: cn.map(function (ch, i) {
-      return { id: i + 1, name: '教师第' + ch + '支部', code: 'T' + (i < 9 ? '0' : '') + (i + 1), secretary_name: '', secretary_email: '', has_group: 0, sort: i + 1 };
-    }),
+    seed_v: 2,
+    branches: seed,
     rules: DEFAULT_RULES.map(function (r) { return Object.assign({}, r); }),
     work_points: [], task_items: [], manual_files: [], activities: [], emails: [],
     resolved: [],
@@ -134,6 +139,16 @@ function loadState() {
     if (!out.settings) out.settings = base.settings;
     if (!Array.isArray(out.resolved)) out.resolved = [];
     if (!Array.isArray(out.rules) || !out.rules.length) out.rules = base.rules;
+    // 老版本缓存迁移：如果浏览器里存的还是旧的占位支部（教师第一~第八 / 样例演示），换成预置支部名单
+    if (SEED_BRANCHES && SEED_BRANCHES.length && out.seed_v !== 2) {
+      var isOld = (out.branches || []).every(function (b) { return /^教师第.+支部$/.test(b.name || '') || b.code === 'SAMPLE' || /样例演示/.test(b.name || ''); });
+      if (isOld) {
+        out.branches = SEED_BRANCHES.map(function (b) { return Object.assign({ secretary_email: '', has_group: 0 }, b); });
+        out.activities = []; out.manual_files = []; out.emails = [];
+      }
+      out.seed_v = 2;
+      try { localStorage.setItem(LS_KEY, JSON.stringify(out)); } catch (e) {}
+    }
     return out;
   } catch (e) { return initialState(); }
 }
@@ -857,15 +872,15 @@ function pageOverview(year) {
 function pageBranches(year) {
   var rows = branchesOverview(year);
   var h = '<div class="card"><div class="card-head"><h2>' + icon('users', 17) + ' 支部列表</h2><span class="hint">书记邮箱是发提醒邮件用的，记得补全</span></div><div class="card-body tight table-wrap"><table><thead><tr>' +
-    '<th style="width:220px">支部名称</th><th style="width:90px">编号</th><th style="width:110px">书记</th><th style="width:220px">书记邮箱</th><th class="center" style="width:80px">党小组</th><th class="center" style="width:80px">手册</th><th style="width:150px">达标率</th><th class="right" style="width:160px">操作</th>' +
+    '<th style="width:250px">支部名称</th><th style="width:120px">书记 / 邮箱</th><th>支委班子</th><th class="center" style="width:66px">总人数</th><th class="center" style="width:70px">手册</th><th style="width:130px">达标率</th><th class="right" style="width:120px">操作</th>' +
     '</tr></thead><tbody>';
   rows.forEach(function (r) {
     var b = r.branch;
-    h += '<tr><td><a class="row-link" href="' + href('branch/' + b.id, { year: year }) + '">' + esc(b.name) + '</a></td>' +
-      '<td class="muted">' + esc(b.code || '—') + '</td>' +
-      '<td>' + (b.secretary_name ? esc(b.secretary_name) : '<span class="muted">未填</span>') + '</td>' +
-      '<td class="small">' + (b.secretary_email ? esc(b.secretary_email) : '<span class="pill amber">未填</span>') + '</td>' +
-      '<td class="center">' + (b.has_group ? '<span class="pill blue">有</span>' : '<span class="muted">无</span>') + '</td>' +
+    h += '<tr><td><a class="row-link" href="' + href('branch/' + b.id, { year: year }) + '">' + esc(b.name) + '</a>' + (b.code ? '<div class="small muted">' + esc(b.code) + '</div>' : '') + '</td>' +
+      '<td>' + (b.secretary_name ? esc(b.secretary_name) : '<span class="muted">未填</span>') + '<div class="small">' + (b.secretary_email ? '<span class="muted">' + esc(b.secretary_email) + '</span>' : '<span class="pill amber">缺邮箱</span>') + '</div></td>' +
+      '<td class="small"><div><span class="muted">组织</span> ' + esc(b.org_member || '—') + '　<span class="muted">宣传</span> ' + esc(b.propaganda_member || '—') + '</div>' +
+      '<div style="margin-top:3px"><span class="muted">纪检</span> ' + esc(b.discipline_member || '—') + (b.deputy_secretary ? '　<span class="muted">副书记</span> ' + esc(b.deputy_secretary) : '') + '</div></td>' +
+      '<td class="center num">' + (b.member_total != null ? b.member_total : '—') + '</td>' +
       '<td class="center">' + (r.files ? '<span class="pill blue">' + r.files + '</span>' : '<span class="pill gray">0</span>') + '</td>' +
       '<td>' + (r.checked ? '<div class="flex gap-8"><div class="progress ' + (r.rate < 50 ? 'red' : (r.rate < 80 ? 'amber' : '')) + '" style="flex:1"><i style="width:' + r.rate + '%"></i></div><span class="small num">' + r.rate + '%</span></div>' : '<span class="muted small">未核查</span>') + '</td>' +
       '<td class="right nowrap"><a class="btn sm" href="' + href('branch-edit/' + b.id, { year: year }) + '">' + icon('edit', 14) + ' 编辑</a> ' +
@@ -873,22 +888,26 @@ function pageBranches(year) {
   });
   h += '</tbody></table></div></div>';
 
-  h += '<div class="card" style="max-width:860px"><div class="card-head"><h2>' + icon('plus', 17) + ' 新增支部</h2><span class="hint">比如以后要管学生支部、机关支部，在这里加就行</span></div><div class="card-body">' +
-    '<div class="form-grid"><div class="field"><label>支部名称</label><input type="text" id="nb-name" placeholder="如：学生第一党支部"></div><div class="field"><label>编号（可空）</label><input type="text" id="nb-code" placeholder="如：S01"></div></div>' +
+  h += '<div class="card" style="max-width:960px"><div class="card-head"><h2>' + icon('plus', 17) + ' 新增支部</h2><span class="hint">以后新增或调整支部，在这里填就行</span></div><div class="card-body">' +
+    '<div class="form-grid"><div class="field"><label>支部名称</label><input type="text" id="nb-name" placeholder="如：化工学院××系党支部"></div><div class="field"><label>编号（可空）</label><input type="text" id="nb-code" placeholder="如：B19"></div></div>' +
     '<div class="form-grid"><div class="field"><label>支部书记</label><input type="text" id="nb-sec"></div><div class="field"><label>书记邮箱</label><input type="text" id="nb-mail" placeholder="用于发提醒邮件"></div></div>' +
-    '<div class="field"><div class="check-line"><input type="checkbox" id="nb-group" style="width:auto"><label for="nb-group" style="font-weight:400;margin:0">该支部设有党小组（勾选后“党小组会”纳入核查）</label></div></div>' +
+    '<div class="form-grid"><div class="field"><label>组织委员</label><input type="text" id="nb-org"></div><div class="field"><label>宣传委员</label><input type="text" id="nb-prop"></div></div>' +
+    '<div class="form-grid"><div class="field"><label>纪检委员</label><input type="text" id="nb-disc"></div><div class="field"><label>副书记（可空）</label><input type="text" id="nb-dep"></div></div>' +
+    '<div class="form-grid"><div class="field"><label>总人数</label><input type="number" id="nb-total" min="0" placeholder="如：35"></div><div class="field"><label>党小组</label><div class="check-line" style="margin-top:8px"><input type="checkbox" id="nb-group" style="width:auto"><label for="nb-group" style="font-weight:400;margin:0">设有党小组（勾选后“党小组会”纳入核查）</label></div></div></div>' +
     '<button class="btn primary" onclick="App.addBranch()">' + icon('plus', 15) + ' 添加支部</button></div></div>';
-  return { title: '支部管理<span class="sub">共 ' + rows.length + ' 个支部 · 名称、书记、邮箱在这里维护</span>', actions: '', html: h };
+  return { title: '支部管理<span class="sub">共 ' + rows.length + ' 个支部 · 名称、书记、支委班子、邮箱在这里维护</span>', actions: '', html: h };
 }
 
 function pageBranchEdit(id, year) {
   var b = null;
   S.branches.forEach(function (x) { if (x.id === id) b = x; });
   if (!b) return null;
-  var h = '<div class="card" style="max-width:860px"><div class="card-head"><h2>' + icon('edit', 17) + ' 编辑支部</h2></div><div class="card-body">' +
+  var h = '<div class="card" style="max-width:960px"><div class="card-head"><h2>' + icon('edit', 17) + ' 编辑支部</h2></div><div class="card-body">' +
     '<div class="form-grid"><div class="field"><label>支部名称</label><input type="text" id="eb-name" value="' + esc(b.name) + '"></div><div class="field"><label>编号</label><input type="text" id="eb-code" value="' + esc(b.code || '') + '"></div></div>' +
     '<div class="form-grid"><div class="field"><label>支部书记</label><input type="text" id="eb-sec" value="' + esc(b.secretary_name || '') + '"></div><div class="field"><label>书记邮箱</label><input type="text" id="eb-mail" value="' + esc(b.secretary_email || '') + '" placeholder="用于发提醒邮件"></div></div>' +
-    '<div class="field"><div class="check-line"><input type="checkbox" id="eb-group" style="width:auto" ' + (b.has_group ? 'checked' : '') + '><label for="eb-group" style="font-weight:400;margin:0">该支部设有党小组（勾选后“党小组会”纳入核查）</label></div></div>' +
+    '<div class="form-grid"><div class="field"><label>组织委员</label><input type="text" id="eb-org" value="' + esc(b.org_member || '') + '"></div><div class="field"><label>宣传委员</label><input type="text" id="eb-prop" value="' + esc(b.propaganda_member || '') + '"></div></div>' +
+    '<div class="form-grid"><div class="field"><label>纪检委员</label><input type="text" id="eb-disc" value="' + esc(b.discipline_member || '') + '"></div><div class="field"><label>副书记（可空）</label><input type="text" id="eb-dep" value="' + esc(b.deputy_secretary || '') + '"></div></div>' +
+    '<div class="form-grid"><div class="field"><label>总人数</label><input type="number" id="eb-total" min="0" value="' + (b.member_total != null ? b.member_total : '') + '" placeholder="如：35"></div><div class="field"><label>党小组</label><div class="check-line" style="margin-top:8px"><input type="checkbox" id="eb-group" style="width:auto" ' + (b.has_group ? 'checked' : '') + '><label for="eb-group" style="font-weight:400;margin:0">设有党小组（勾选后“党小组会”纳入核查）</label></div></div></div>' +
     '<div class="flex gap-8"><button class="btn primary" onclick="App.saveBranch(' + b.id + ',' + year + ')">' + icon('check', 15) + ' 保存</button>' +
     '<a class="btn" href="' + href('branch/' + b.id, { year: year }) + '">取消</a>' +
     '<button class="btn danger" onclick="App.deleteBranch(' + b.id + ',' + year + ')">' + icon('trash', 15) + ' 删除支部</button></div>' +
@@ -914,8 +933,12 @@ function pageBranch(id, year, tab) {
   files.forEach(function (f) { if (f.member_count && (!members || f.member_count > members)) members = f.member_count; });
 
   var h = '<div class="branch-hero"><div><div class="bh-name">' + esc(b.name) + (b.code ? '<span class="muted small">　' + esc(b.code) + '</span>' : '') + '</div>' +
-    '<div class="bh-meta chips"><span class="chip">书记 <b>' + esc(b.secretary_name || '未填') + '</b></span><span class="chip">邮箱 <b>' + esc(b.secretary_email || '未填') + '</b></span>' +
-    '<span class="chip">党小组 <b>' + (b.has_group ? '有' : '无') + '</b></span><span class="chip">手册 <b>' + files.length + ' 份</b></span>' + (members ? '<span class="chip">党员 <b>' + members + ' 名</b></span>' : '') + '</div></div>' +
+    '<div class="bh-meta chips"><span class="chip">书记 <b>' + esc(b.secretary_name || '未填') + '</b></span>' +
+    (b.deputy_secretary ? '<span class="chip">副书记 <b>' + esc(b.deputy_secretary) + '</b></span>' : '') +
+    '<span class="chip">组织委员 <b>' + esc(b.org_member || '未填') + '</b></span><span class="chip">宣传委员 <b>' + esc(b.propaganda_member || '未填') + '</b></span><span class="chip">纪检委员 <b>' + esc(b.discipline_member || '未填') + '</b></span>' +
+    '<span class="chip">总人数 <b>' + (b.member_total != null ? b.member_total : '未填') + '</b></span>' +
+    '<span class="chip">邮箱 <b>' + esc(b.secretary_email || '未填') + '</b></span>' +
+    '<span class="chip">党小组 <b>' + (b.has_group ? '有' : '无') + '</b></span><span class="chip">手册 <b>' + files.length + ' 份</b></span>' + (members ? '<span class="chip">手册党员 <b>' + members + ' 名</b></span>' : '') + '</div></div>' +
     '<div class="stat-row"><div class="stat"><div class="s-val num">' + (rate != null ? rate + '%' : '—') + '</div><div class="s-lab">达标率</div></div>' +
     '<div class="stat green"><div class="s-val num">' + passed + '<span class="muted" style="font-size:14px">/' + total + '</span></div><div class="s-lab">达标 / 总项</div></div>' +
     '<div class="stat red"><div class="s-val num">' + overdue + '</div><div class="s-lab">逾期</div></div>' +
@@ -1327,21 +1350,23 @@ App.exportBranchCSV = function (id, year) {
   downloadCSV(b.name + '_' + year + '_自查表.csv', rows);
 };
 App.exportOverviewCSV = function (year) {
-  var rows = [['支部', '书记', '邮箱', '提交文件数', '最近提交', '核查项', '达标', '逾期', '进行中', '达标率%', '未处理告警']];
+  var rows = [['支部', '书记', '邮箱', '组织委员', '宣传委员', '纪检委员', '副书记', '总人数', '提交文件数', '最近提交', '核查项', '达标', '逾期', '进行中', '达标率%', '未处理告警']];
   branchesOverview(year).forEach(function (r) {
     var b = r.branch;
-    rows.push([b.name, b.secretary_name || '', b.secretary_email || '', r.files, r.last_at || '', r.total, r.passed, r.overdue, r.ongoing, r.rate != null ? r.rate : '', r.alerts]);
+    rows.push([b.name, b.secretary_name || '', b.secretary_email || '', b.org_member || '', b.propaganda_member || '', b.discipline_member || '', b.deputy_secretary || '', b.member_total != null ? b.member_total : '', r.files, r.last_at || '', r.total, r.passed, r.overdue, r.ongoing, r.rate != null ? r.rate : '', r.alerts]);
   });
   downloadCSV(year + '年度支部核查总览.csv', rows);
 };
 
 /* ---- 支部 ---- */
+function branchFormVal(id) { var el = $(id); return el ? el.value.trim() : ''; }
+function branchFormTotal(id) { var v = branchFormVal(id); var n = parseInt(v, 10); return isNaN(n) ? null : n; }
 App.addBranch = function () {
   var name = $('nb-name').value.trim();
   if (!name) { flash('请填写支部名称', 'error'); route(); return; }
   var maxSort = 0;
   S.branches.forEach(function (b) { if ((b.sort || 0) > maxSort) maxSort = b.sort; });
-  S.branches.push({ id: nextId(S.branches), name: name, code: $('nb-code').value.trim(), secretary_name: $('nb-sec').value.trim(), secretary_email: $('nb-mail').value.trim(), has_group: $('nb-group').checked ? 1 : 0, sort: maxSort + 1 });
+  S.branches.push({ id: nextId(S.branches), name: name, code: branchFormVal('nb-code'), secretary_name: branchFormVal('nb-sec'), secretary_email: branchFormVal('nb-mail'), org_member: branchFormVal('nb-org'), propaganda_member: branchFormVal('nb-prop'), discipline_member: branchFormVal('nb-disc'), deputy_secretary: branchFormVal('nb-dep'), member_total: branchFormTotal('nb-total'), has_group: $('nb-group').checked ? 1 : 0, sort: maxSort + 1 });
   save();
   flash('已新增支部', 'success');
   go(href('branches', { year: LAST_YEAR }));
@@ -1352,8 +1377,11 @@ App.saveBranch = function (id, year) {
   if (!b) return;
   var name = $('eb-name').value.trim();
   if (!name) { flash('支部名称不能为空', 'error'); route(); return; }
-  b.name = name; b.code = $('eb-code').value.trim();
-  b.secretary_name = $('eb-sec').value.trim(); b.secretary_email = $('eb-mail').value.trim();
+  b.name = name; b.code = branchFormVal('eb-code');
+  b.secretary_name = branchFormVal('eb-sec'); b.secretary_email = branchFormVal('eb-mail');
+  b.org_member = branchFormVal('eb-org'); b.propaganda_member = branchFormVal('eb-prop');
+  b.discipline_member = branchFormVal('eb-disc'); b.deputy_secretary = branchFormVal('eb-dep');
+  b.member_total = branchFormTotal('eb-total');
   b.has_group = $('eb-group').checked ? 1 : 0;
   save();
   flash('支部信息已保存', 'success');

@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
 
-{% block page_title %}支部管理<span class="sub">共 {{ rows|length }} 个支部 · 名称、书记、邮箱在这里维护</span>{% endblock %}
+{% block page_title %}支部管理<span class="sub">共 {{ rows|length }} 个支部 · 名称、书记、支委班子、邮箱在这里维护</span>{% endblock %}
 
 {% block content %}
 <div class="card">
@@ -13,28 +13,35 @@
     <table>
       <thead>
         <tr>
-          <th style="width:240px">支部名称</th>
-          <th style="width:100px">编号</th>
-          <th style="width:120px">书记</th>
-          <th style="width:220px">书记邮箱</th>
-          <th class="center" style="width:80px">党小组</th>
-          <th class="center" style="width:90px">手册</th>
-          <th style="width:150px">达标率</th>
-          <th class="right" style="width:170px">操作</th>
+          <th style="width:260px">支部名称</th>
+          <th style="width:120px">书记 / 邮箱</th>
+          <th>支委班子</th>
+          <th class="center" style="width:70px">总人数</th>
+          <th class="center" style="width:70px">手册</th>
+          <th style="width:140px">达标率</th>
+          <th class="right" style="width:120px">操作</th>
         </tr>
       </thead>
       <tbody>
         {% for r in rows %}
         {% set b = r.branch %}
         <tr>
-          <td><a class="row-link" href="{{ url_for('branch_detail', branch_id=b.id, year=year) }}">{{ b.name }}</a></td>
-          <td class="muted">{{ b.code or '—' }}</td>
-          <td>{{ b.secretary_name or '<span class="muted">未填</span>'|safe }}</td>
-          <td class="small">
-            {% if b.secretary_email %}{{ b.secretary_email }}
-            {% else %}<span class="pill amber">未填</span>{% endif %}
+          <td>
+            <a class="row-link" href="{{ url_for('branch_detail', branch_id=b.id, year=year) }}">{{ b.name }}</a>
+            {% if b.code %}<div class="small muted">{{ b.code }}</div>{% endif %}
           </td>
-          <td class="center">{% if b.has_group %}<span class="pill blue">有</span>{% else %}<span class="muted">无</span>{% endif %}</td>
+          <td>
+            {{ b.secretary_name or '<span class="muted">未填</span>'|safe }}
+            <div class="small">
+              {% if b.secretary_email %}<span class="muted">{{ b.secretary_email }}</span>
+              {% else %}<span class="pill amber">缺邮箱</span>{% endif %}
+            </div>
+          </td>
+          <td class="small">
+            <div><span class="muted">组织</span> {{ b.org_member or '—' }}　<span class="muted">宣传</span> {{ b.propaganda_member or '—' }}</div>
+            <div style="margin-top:3px"><span class="muted">纪检</span> {{ b.discipline_member or '—' }}{% if b.deputy_secretary %}　<span class="muted">副书记</span> {{ b.deputy_secretary }}{% endif %}</div>
+          </td>
+          <td class="center num">{{ b.member_total if b.member_total is not none else '—' }}</td>
           <td class="center">{% if r.files %}<span class="pill blue">{{ r.files }}</span>{% else %}<span class="pill gray">0</span>{% endif %}</td>
           <td>
             {% if r.checked %}
@@ -58,21 +65,21 @@
   </div>
 </div>
 
-<div class="card" style="max-width:860px">
+<div class="card" style="max-width:960px">
   <div class="card-head">
     <h2>{{ icon('plus', 17) }} 新增支部</h2>
-    <span class="hint">比如以后要管学生支部、机关支部，在这里加就行</span>
+    <span class="hint">以后新增或调整支部，在这里填就行</span>
   </div>
   <div class="card-body">
     <form method="post" action="{{ url_for('branch_new', year=year) }}">
       <div class="form-grid">
         <div class="field">
           <label>支部名称</label>
-          <input type="text" name="name" required placeholder="如：学生第一党支部">
+          <input type="text" name="name" required placeholder="如：化工学院××系党支部">
         </div>
         <div class="field">
           <label>编号（可空）</label>
-          <input type="text" name="code" placeholder="如：S01">
+          <input type="text" name="code" placeholder="如：B19">
         </div>
       </div>
       <div class="form-grid">
@@ -85,10 +92,37 @@
           <input type="text" name="secretary_email" placeholder="用于发提醒邮件">
         </div>
       </div>
-      <div class="field">
-        <div class="check-line">
-          <input type="checkbox" name="has_group" id="hg">
-          <label for="hg" style="font-weight:400;margin:0">该支部设有党小组（勾选后“党小组会”纳入核查）</label>
+      <div class="form-grid">
+        <div class="field">
+          <label>组织委员</label>
+          <input type="text" name="org_member">
+        </div>
+        <div class="field">
+          <label>宣传委员</label>
+          <input type="text" name="propaganda_member">
+        </div>
+      </div>
+      <div class="form-grid">
+        <div class="field">
+          <label>纪检委员</label>
+          <input type="text" name="discipline_member">
+        </div>
+        <div class="field">
+          <label>副书记（可空）</label>
+          <input type="text" name="deputy_secretary">
+        </div>
+      </div>
+      <div class="form-grid">
+        <div class="field">
+          <label>总人数</label>
+          <input type="number" name="member_total" min="0" placeholder="如：35">
+        </div>
+        <div class="field">
+          <label>党小组</label>
+          <div class="check-line" style="margin-top:8px">
+            <input type="checkbox" name="has_group" id="hg">
+            <label for="hg" style="font-weight:400;margin:0">设有党小组（勾选后“党小组会”纳入核查）</label>
+          </div>
         </div>
       </div>
       <button class="btn primary" type="submit">{{ icon('plus', 15) }} 添加支部</button>

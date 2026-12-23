@@ -90,18 +90,37 @@ def branches():
     return render_template('branches.html', rows=vm.branches_overview(year))
 
 
+def _branch_form_values(form):
+    """从表单读取支部信息（含支委班子、总人数）。"""
+    total = form.get('member_total', '').strip()
+    try:
+        total = int(total)
+    except ValueError:
+        total = None
+    return (
+        form.get('name', '').strip(),
+        form.get('code', '').strip(),
+        form.get('secretary_name', '').strip(),
+        form.get('secretary_email', '').strip(),
+        form.get('org_member', '').strip(),
+        form.get('propaganda_member', '').strip(),
+        form.get('discipline_member', '').strip(),
+        form.get('deputy_secretary', '').strip(),
+        total,
+        1 if form.get('has_group') else 0,
+    )
+
+
 @app.route('/branches/new', methods=['POST'])
 def branch_new():
     year = current_year()
     conn = get_conn()
     mx = conn.execute("SELECT COALESCE(MAX(sort),0) m FROM branches").fetchone()['m']
     conn.execute(
-        "INSERT INTO branches(name, code, secretary_name, secretary_email, has_group, sort) "
-        "VALUES(?,?,?,?,?,?)",
-        (request.form.get('name', '').strip(), request.form.get('code', '').strip(),
-         request.form.get('secretary_name', '').strip(),
-         request.form.get('secretary_email', '').strip(),
-         1 if request.form.get('has_group') else 0, mx + 1))
+        "INSERT INTO branches(name, code, secretary_name, secretary_email, org_member, "
+        "propaganda_member, discipline_member, deputy_secretary, member_total, has_group, sort) "
+        "VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+        _branch_form_values(request.form) + (mx + 1,))
     conn.commit()
     conn.close()
     flash('已新增支部', 'success')
@@ -114,12 +133,10 @@ def branch_edit(branch_id):
     conn = get_conn()
     if request.method == 'POST':
         conn.execute(
-            "UPDATE branches SET name=?, code=?, secretary_name=?, secretary_email=?, has_group=? "
-            "WHERE id=?",
-            (request.form.get('name', '').strip(), request.form.get('code', '').strip(),
-             request.form.get('secretary_name', '').strip(),
-             request.form.get('secretary_email', '').strip(),
-             1 if request.form.get('has_group') else 0, branch_id))
+            "UPDATE branches SET name=?, code=?, secretary_name=?, secretary_email=?, "
+            "org_member=?, propaganda_member=?, discipline_member=?, deputy_secretary=?, "
+            "member_total=?, has_group=? WHERE id=?",
+            _branch_form_values(request.form) + (branch_id,))
         conn.commit()
         conn.close()
         checker.compute_branch(branch_id, year)
@@ -230,11 +247,15 @@ def overview_export():
     rows = vm.branches_overview(year)
     buf = io.StringIO()
     w = csv.writer(buf)
-    w.writerow(['支部', '书记', '邮箱', '提交文件数', '最近提交', '核查项', '达标', '逾期',
+    w.writerow(['支部', '书记', '邮箱', '组织委员', '宣传委员', '纪检委员', '副书记', '总人数',
+                '提交文件数', '最近提交', '核查项', '达标', '逾期',
                 '进行中', '达标率%', '未处理告警'])
     for r in rows:
         b = r['branch']
         w.writerow([b['name'], b['secretary_name'] or '', b['secretary_email'] or '',
+                    b['org_member'] or '', b['propaganda_member'] or '',
+                    b['discipline_member'] or '', b['deputy_secretary'] or '',
+                    b['member_total'] if b['member_total'] is not None else '',
                     r['files'], r['last_at'] or '', r['total'], r['passed'], r['overdue'],
                     r['ongoing'], r['rate'] if r['rate'] is not None else '',
                     r['alerts']])

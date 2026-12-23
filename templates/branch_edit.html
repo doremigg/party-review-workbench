@@ -8,7 +8,7 @@
 {% endblock %}
 
 {% block content %}
-<div class="card" style="max-width:820px">
+<div class="card" style="max-width:960px">
   <div class="card-head">
     <h2>{{ icon('edit', 17) }} 支部信息</h2>
     <span class="hint">保存后会自动重新核查这个支部</span>
@@ -35,10 +35,37 @@
           <input type="text" name="secretary_email" value="{{ branch.secretary_email or '' }}" placeholder="如：wangml@tju.edu.cn">
         </div>
       </div>
-      <div class="field">
-        <div class="check-line">
-          <input type="checkbox" name="has_group" id="hg" {{ 'checked' if branch.has_group }}>
-          <label for="hg" style="font-weight:400;margin:0">该支部设有党小组（勾选后“党小组会”纳入核查；不勾选则显示“不涉及”）</label>
+      <div class="form-grid">
+        <div class="field">
+          <label>组织委员</label>
+          <input type="text" name="org_member" value="{{ branch.org_member or '' }}">
+        </div>
+        <div class="field">
+          <label>宣传委员</label>
+          <input type="text" name="propaganda_member" value="{{ branch.propaganda_member or '' }}">
+        </div>
+      </div>
+      <div class="form-grid">
+        <div class="field">
+          <label>纪检委员</label>
+          <input type="text" name="discipline_member" value="{{ branch.discipline_member or '' }}">
+        </div>
+        <div class="field">
+          <label>副书记（可空）</label>
+          <input type="text" name="deputy_secretary" value="{{ branch.deputy_secretary or '' }}">
+        </div>
+      </div>
+      <div class="form-grid">
+        <div class="field">
+          <label>总人数</label>
+          <input type="number" name="member_total" min="0" value="{{ branch.member_total if branch.member_total is not none else '' }}" placeholder="如：35">
+        </div>
+        <div class="field">
+          <label>党小组</label>
+          <div class="check-line" style="margin-top:8px">
+            <input type="checkbox" name="has_group" id="hg" {{ 'checked' if branch.has_group }}>
+            <label for="hg" style="font-weight:400;margin:0">设有党小组（勾选后“党小组会”纳入核查；不勾选显示“不涉及”）</label>
+          </div>
         </div>
       </div>
       <button class="btn primary" type="submit">{{ icon('check', 15) }} 保存</button>

@@ -16,10 +16,15 @@
     </div>
     <div class="bh-meta chips">
       <span class="chip">书记 <b>{{ branch.secretary_name or '未填' }}</b></span>
+      {% if branch.deputy_secretary %}<span class="chip">副书记 <b>{{ branch.deputy_secretary }}</b></span>{% endif %}
+      <span class="chip">组织委员 <b>{{ branch.org_member or '未填' }}</b></span>
+      <span class="chip">宣传委员 <b>{{ branch.propaganda_member or '未填' }}</b></span>
+      <span class="chip">纪检委员 <b>{{ branch.discipline_member or '未填' }}</b></span>
+      <span class="chip">总人数 <b>{{ branch.member_total if branch.member_total is not none else '未填' }}</b></span>
       <span class="chip">邮箱 <b>{{ branch.secretary_email or '未填' }}</b></span>
       <span class="chip">党小组 <b>{{ '有' if branch.has_group else '无' }}</b></span>
       <span class="chip">手册 <b>{{ files|length }} 份</b></span>
-      {% if stats.members is defined and stats.members %}<span class="chip">党员 <b>{{ stats.members }} 名</b></span>{% endif %}
+      {% if stats.members is defined and stats.members %}<span class="chip">手册党员 <b>{{ stats.members }} 名</b></span>{% endif %}
     </div>
   </div>
   <div class="stat-row">

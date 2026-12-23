@@ -27,6 +27,11 @@ CREATE TABLE IF NOT EXISTS branches (
   code TEXT,
   secretary_name TEXT,
   secretary_email TEXT,
+  org_member TEXT,
+  propaganda_member TEXT,
+  discipline_member TEXT,
+  deputy_secretary TEXT,
+  member_total INTEGER,
   has_group INTEGER DEFAULT 0,
   sort INTEGER
 );
@@ -166,6 +171,12 @@ def migrate(conn):
     _add_col(conn, 'check_rules', 'enabled', 'enabled INTEGER DEFAULT 1')
     _add_col(conn, 'check_rules', 'note', 'note TEXT')
     _add_col(conn, 'branches', 'sort', 'sort INTEGER')
+    # 支部班子信息：组织委员 / 宣传委员 / 纪检委员 / 副书记 / 总人数
+    _add_col(conn, 'branches', 'org_member', 'org_member TEXT')
+    _add_col(conn, 'branches', 'propaganda_member', 'propaganda_member TEXT')
+    _add_col(conn, 'branches', 'discipline_member', 'discipline_member TEXT')
+    _add_col(conn, 'branches', 'deputy_secretary', 'deputy_secretary TEXT')
+    _add_col(conn, 'branches', 'member_total', 'member_total INTEGER')
 
 
 def init_db():
