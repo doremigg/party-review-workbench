@@ -3,6 +3,8 @@ __pycache__/
 *.pyc
 *.pyo
 data/*.db
+data/*.bak*
+data/port.txt
 data/uploads/
 data/smtp.json
 data/samples/

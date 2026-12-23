@@ -28,8 +28,10 @@ git clone https://github.com/doremigg/party-review-workbench.git; cd party-revie
 git clone https://github.com/doremigg/party-review-workbench.git && cd party-review-workbench && python3 run.py
 ```
 
-`run.py` 会自动完成：安装依赖（flask、python-docx）→ 启动本地服务 → 打开浏览器 `http://127.0.0.1:5050/`。关闭窗口即停止。
+`run.py` 会自动完成：安装依赖（flask、python-docx）→ 启动本地服务 → 打开浏览器 `http://127.0.0.1:5050/`。
 
+- **不想留着命令行窗口？** Windows 用户直接双击 `启动核查工作台.bat`：它会**在后台启动服务**并自动打开浏览器，窗口随即消失、无需保留黑窗口；要停止时双击 `停止核查工作台.bat`（或执行 `py stop.py`）。
+- 直接在终端里跑 `py run.py` 时是前台运行，按 `Ctrl+C` 或关窗口即停止，同样可以用 `py stop.py` 停止。
 - 没装 Git？在 GitHub 页面点 **Code → Download ZIP**，解压后 Windows 双击 `启动核查工作台.bat`（或执行 `py run.py`）。
 - 5050 端口被占用会自动顺延到 5051…；要用别的端口：`PORT=5060 py run.py`。
 - 想让局域网里其他电脑也能访问：设 `HOST=0.0.0.0` 再启动。
@@ -52,7 +54,7 @@ git clone https://github.com/doremigg/party-review-workbench.git && cd party-rev
 | 菜单 | 干什么用 |
 |---|---|
 | **概览看板** | 一屏看全：4 个指标卡、支部核查一览表、**本月该盯的事项**、月度缺口热力图、核查口径 |
-| **支部管理** | 维护支部名称、书记、邮箱、是否设党小组；可新增 / 删除支部 |
+| **支部管理** | 维护支部名称、书记 / 副书记、组织 / 宣传 / 纪检委员、总人数、邮箱、是否设党小组；可新增 / 删除支部 |
 | **要点与任务** | 录入党委工作要点（文字）和任务清单（带截止日期、可核查） |
 | **手册挂接** | 上传支部大红本（.docx），自动解析 + 核查；同一支部同一年度重复上传自动替换旧结果 |
 | **告警中心** | 逾期事项按支部归类，可逐条或整支部标记“已处理”，可一键生成提醒邮件 |
@@ -112,6 +114,7 @@ git clone https://github.com/doremigg/party-review-workbench.git && cd party-rev
 ```
 party-review-workbench\
 ├─ run.py                 一键启动：装依赖 → 选空闲端口 → 起服务 → 开浏览器
+├─ stop.py                停止后台运行的服务（按 data/port.txt 定位端口）
 ├─ app.py                 Web 服务主程序（Flask，默认 127.0.0.1:5050）
 ├─ viewmodel.py           页面数据整理（网格、热力图、本月催办、指标）
 ├─ db.py                  建表 / 迁移 + 预置 8 个教师支部 + 7 条核查规则
@@ -119,7 +122,8 @@ party-review-workbench\
 ├─ checker.py             对照规则生成自查表 + 告警
 ├─ emailer.py             按不足生成提醒邮件 + 发送
 ├─ cli.py                 命令行 / Agent 自然对话入口
-├─ 启动核查工作台.bat        Windows 一键启动
+├─ 启动核查工作台.bat        Windows 一键后台启动（不留命令行窗口）
+├─ 停止核查工作台.bat        Windows 一键停止后台服务
 ├─ requirements.txt       依赖清单（flask、python-docx）
 ├─ templates\             网页模板
 ├─ static\style.css       界面样式
@@ -128,6 +132,7 @@ party-review-workbench\
 │  └─ build.py                 把模板 + 样式（可选样例数据）合成一个 .html
 └─ data\                  运行时自动生成（不入库）
    ├─ party_review.db     数据库
+   ├─ port.txt            上次启动使用的端口
    ├─ uploads\            上传的文件副本
    └─ smtp.json           邮件配置（设置页保存后生成）
 ```
@@ -137,6 +142,7 @@ party-review-workbench\
 ## 七、常见问题
 
 - **提示找不到 `py`**：Windows 换用 `python run.py`，或到 python.org 安装 Python 并勾选 Add to PATH。
+- **服务怎么停**：双击 `停止核查工作台.bat`，或在项目目录执行 `py stop.py`（会读取 `data\port.txt` 里的端口，结束对应后台进程）。
 - **依赖安装很慢 / 失败**：`run.py` 会自动改用清华镜像重试；也可手动执行 `pip install -r requirements.txt -i https://pypi.tuna.tsinghua.edu.cn/simple`。
 - **上传 .docx 解析不到活动**：手册需按标准表格填写（表头首格为“时间”，前面有“支部党员大会 / 支部委员会会议记录 / 党课记录 / 组织生活会 / 主题实践活动记录”等标题段落）。
 - **数据在哪里**：Web 版在本目录 `data\party_review.db`（复制走即可备份）；单文件版在浏览器 localStorage（用「导出备份」）。

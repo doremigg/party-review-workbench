@@ -57,9 +57,16 @@ def main():
     url = 'http://127.0.0.1:%d/' % port
     print('[2/3] 正在启动「党委组织员核查工作台」...')
     print('      浏览器将自动打开：%s' % url)
-    print('      关闭本窗口（或按 Ctrl+C）即停止服务')
+    print('      停止服务：运行 py stop.py（或双击“停止核查工作台.bat”）')
     if port != base_port:
         print('      （%d 端口被占用，已改用 %d）' % (base_port, port))
+    # 记下本次使用的端口，供 stop.py 停止服务时定位
+    try:
+        os.makedirs(os.path.join(BASE, 'data'), exist_ok=True)
+        with open(os.path.join(BASE, 'data', 'port.txt'), 'w', encoding='utf-8') as fp:
+            fp.write(str(port))
+    except OSError:
+        pass
 
     def open_later():
         time.sleep(1.5)

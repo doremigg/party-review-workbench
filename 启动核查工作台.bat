@@ -1,6 +1,9 @@
 @echo off
-chcp 65001 >nul
 cd /d "%~dp0"
-title 党委组织员核查工作台
-py run.py
-pause
+where pyw >nul 2>nul
+if %errorlevel%==0 (
+  start "" pyw run.py
+) else (
+  start "" powershell -NoProfile -WindowStyle Hidden -Command "py run.py"
+)
+exit /b
