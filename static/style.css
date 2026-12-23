@@ -526,3 +526,75 @@ details.tl-more[open] > summary::before { content: "▾ "; }
   .grid-table th.rulecol { width: 150px; }
   .kv-grid { grid-template-columns: 1fr; }
 }
+
+/* ---------- 全屏适配：内容区不再限宽，卡片随屏幕铺开 ---------- */
+.content { max-width: none; padding: 22px 28px 56px; }
+.card > .card-body.tight.table-wrap > table { min-width: 0; }
+.manual-scroll { max-height: 62vh; }
+
+/* ---------- 内容核查 ---------- */
+.cc-sum { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+.cc-chip {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600;
+  border: 1px solid transparent; white-space: nowrap;
+}
+.cc-chip.green { background: var(--green-50); color: var(--green); border-color: var(--green-100); }
+.cc-chip.red { background: var(--red-50); color: var(--red); border-color: var(--red-100); }
+.cc-chip.amber { background: var(--amber-50); color: var(--amber); border-color: var(--amber-100); }
+.cc-chip.gray { background: var(--line-2); color: var(--ink-3); border-color: var(--line); }
+.cc-mini { display: inline-flex; gap: 5px; flex-wrap: wrap; text-decoration: none; }
+
+.cc-card .card-body { padding-top: 14px; }
+.cc-note {
+  font-size: 12.5px; color: var(--ink-3); background: #FAFBFC;
+  border: 1px dashed var(--line); border-radius: 8px;
+  padding: 8px 12px; margin-bottom: 12px; line-height: 1.7;
+}
+.cc-items {
+  display: grid; gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(460px, 1fr));
+  align-items: start;
+}
+.cc-item {
+  border: 1px solid var(--line); border-left: 4px solid var(--line);
+  border-radius: 8px; padding: 12px 14px; background: #fff;
+}
+.cc-item.green { border-left-color: var(--green); }
+.cc-item.red { border-left-color: var(--red); background: #FFFDFD; }
+.cc-item.amber { border-left-color: var(--amber); }
+.cc-item.gray { border-left-color: var(--ink-3); opacity: .92; }
+.cc-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+.cc-group { font-size: 12px; color: var(--ink-3); background: var(--line-2); border-radius: 4px; padding: 1px 6px; }
+.cc-short { font-weight: 600; font-size: 14px; color: var(--ink); }
+.cc-mode { font-size: 11.5px; color: var(--ink-3); margin-left: auto; }
+.cc-detail { font-size: 13px; color: var(--ink-2); line-height: 1.75; }
+.cc-req { margin-top: 6px; }
+.cc-req > summary { font-size: 12.5px; color: var(--blue); cursor: pointer; }
+.cc-req-text {
+  margin-top: 6px; font-size: 12.5px; color: var(--ink-2); line-height: 1.8;
+  background: #FAFBFC; border: 1px solid var(--line-2); border-radius: 6px;
+  padding: 8px 10px; white-space: pre-wrap;
+}
+.cc-sug { margin-top: 6px; font-size: 12.5px; color: var(--amber); }
+.cc-judged {
+  margin-top: 8px; font-size: 12.5px; color: var(--brand);
+  background: var(--brand-50); border-radius: 6px; padding: 6px 9px;
+}
+.cc-judge { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
+.cc-judge select { max-width: 150px; font-size: 12.5px; padding: 4px 8px; }
+.cc-judge input[type=text] { flex: 1; min-width: 140px; font-size: 12.5px; padding: 4px 8px; }
+
+.cc-groupbox { margin-bottom: 16px; }
+.cc-ghead {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  padding: 7px 10px; margin-bottom: 8px;
+  background: var(--blue-50); border-radius: 6px;
+}
+.cc-gname { font-weight: 700; font-size: 13.5px; color: var(--ink); }
+.cc-gstat { font-size: 12px; color: var(--ink-3); }
+.cc-ghead .link { margin-left: auto; }
+
+@media (max-width: 1100px) {
+  .cc-items { grid-template-columns: 1fr; }
+}

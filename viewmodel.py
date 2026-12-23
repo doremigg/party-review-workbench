@@ -363,3 +363,70 @@ def manual_view(branch_id, year):
         summary=_build_items(SUMMARY_META, sections),
         criticism=sections.get('criticism'),
     )
+
+
+# ------------------------------------------------------------------ 内容核查
+CC_LABEL = {'符合': '是', '不符合': '否', '待确认': '待确认', '不涉及': '不涉及'}
+CC_CLASS = {'符合': 'green', '不符合': 'red', '待确认': 'amber', '不涉及': 'gray'}
+CC_KEY = {'符合': 'ok', '不符合': 'bad', '待确认': 'pend', '不涉及': 'na'}
+CC_MODE = {'auto': '自动判定', 'semi': '系统依据 + 人工确认', 'manual': '人工核对'}
+
+
+def content_items(branch_id, year):
+    """某支部全部内容核查条目（含规则原文、系统依据、人工改判）。"""
+    conn = get_conn()
+    rows = conn.execute(
+        "SELECT r.id AS rule_id, r.group_name, r.tab, r.sub_key, r.short, r.title, "
+        "r.auto_mode, r.suggestion, r.order_no, r.source, "
+        "c.auto_status, c.auto_detail, c.manual_status, c.note, c.reviewer, c.updated_at "
+        "FROM content_rules r LEFT JOIN content_checks c "
+        "ON c.rule_id=r.id AND c.branch_id=? AND c.year=? "
+        "WHERE r.enabled=1 ORDER BY r.order_no, r.id", (branch_id, year)).fetchall()
+    conn.close()
+    out = []
+    for row in rows:
+        d = dict(row)
+        st = d['manual_status'] or d['auto_status'] or '待确认'
+        d['status'] = st
+        d['label'] = CC_LABEL.get(st, st)
+        d['cls'] = CC_CLASS.get(st, 'gray')
+        d['key'] = CC_KEY.get(st, 'pend')
+        d['mode'] = CC_MODE.get(d['auto_mode'], d['auto_mode'] or '')
+        d['judged'] = bool(d['manual_status'])
+        d['detail'] = d['auto_detail'] or '尚未计算，请点击页面上的「重新核查」。'
+        out.append(d)
+    return out
+
+
+def content_stats(items):
+    s = {'ok': 0, 'bad': 0, 'pend': 0, 'na': 0, 'total': len(items)}
+    for it in items:
+        s[it['key']] = s.get(it['key'], 0) + 1
+    return s
+
+
+def content_groups(items):
+    """按对照表“重点检查项目”分组（保持原顺序）。"""
+    groups, index = [], {}
+    for it in items:
+        g = index.get(it['group_name'])
+        if g is None:
+            g = {'group_name': it['group_name'], 'tab': it['tab'], 'sub_key': it['sub_key'],
+                 'items': [], 'ok': 0, 'bad': 0, 'pend': 0, 'na': 0, 'total': 0}
+            index[it['group_name']] = g
+            groups.append(g)
+        g['items'].append(it)
+        g['total'] += 1
+        g[it['key']] = g.get(it['key'], 0) + 1
+    return groups
+
+
+def content_view(branch_id, year):
+    items = content_items(branch_id, year)
+    return {
+        'all': items,          # 注意：不要用 items 作键名（与字典方法冲突）
+        'groups': content_groups(items),
+        'stats': content_stats(items),
+        'tab_stats': {t: content_stats([i for i in items if i['tab'] == t])
+                      for t in ('checks', 'info', 'acts', 'summary')},
+    }

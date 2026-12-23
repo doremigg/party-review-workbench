@@ -92,6 +92,79 @@
   </div>
 </div>
 
+<div class="card">
+  <div class="card-head">
+    <h2>{{ icon('check', 17) }} 内容核查规则（《自查对照表》35 条）</h2>
+    <span class="hint">系统按对照表逐条核查手册内容；这里可以停用某一条、修改要求原文或建议动作</span>
+  </div>
+  <div class="card-body">
+    <form method="post">
+      <input type="hidden" name="form" value="reviewer">
+      <div class="form-grid">
+        <div class="field">
+          <label>人工改判的改判人姓名</label>
+          <input type="text" name="reviewer_name" value="{{ reviewer_name }}" placeholder="如：党委组织员姓名">
+          <div class="tip">每次人工改判都会记录这个名字和时间，写进核查记录</div>
+        </div>
+      </div>
+      <button class="btn" type="submit">{{ icon('check', 15) }} 保存改判人</button>
+    </form>
+  </div>
+  <div class="card-body">
+    <form method="post" action="{{ url_for('content_rule_import', year=year) }}" enctype="multipart/form-data">
+      <div class="form-grid">
+        <div class="field">
+          <label>从《自查对照表》docx 更新要求原文</label>
+          <input type="file" name="file" accept=".docx">
+        </div>
+        <div class="field">
+          <label>或填写本机文件绝对路径</label>
+          <input type="text" name="file_path" placeholder="C:\Users\...\2026年度党支部工作手册自查对照表.docx">
+        </div>
+      </div>
+      <button class="btn" type="submit">{{ icon('upload', 15) }} 导入并重算</button>
+      <span class="muted small" style="margin-left:10px">按条目顺序更新原文，判定方式与归属标签页保持不变</span>
+    </form>
+  </div>
+  <div class="card-body tight table-wrap" style="max-height:620px;overflow:auto">
+    <table>
+      <thead>
+        <tr>
+          <th style="width:60px">启用</th>
+          <th style="width:190px">重点检查项目 / 归属</th>
+          <th style="width:230px">条目</th>
+          <th style="width:90px">判定方式</th>
+          <th>要求原文 / 建议动作</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in cc_rules %}
+        <tr>
+          <td class="center">
+            <form method="post" action="{{ url_for('content_rule_toggle', rid=r.id) }}">
+              <input type="hidden" name="next" value="{{ request.full_path }}">
+              <button class="btn sm {{ 'primary' if r.enabled else '' }}" type="submit">{{ '开' if r.enabled else '关' }}</button>
+            </form>
+          </td>
+          <td class="small"><b>{{ r.group_name }}</b><div class="muted">{{ cc_loc.get(r.tab ~ '|' ~ r.sub_key, r.tab) }}</div></td>
+          <td class="small"><b>{{ r.short }}</b></td>
+          <td class="small">{{ {'auto':'自动','semi':'半自动','manual':'人工'}.get(r.auto_mode, r.auto_mode) }}</td>
+          <td>
+            <form method="post" action="{{ url_for('content_rule_edit', rid=r.id) }}">
+              <input type="hidden" name="next" value="{{ request.full_path }}">
+              <input type="text" name="short" value="{{ r.short }}" style="margin-bottom:4px">
+              <textarea name="title" rows="2" class="small">{{ r.title }}</textarea>
+              <input type="text" name="suggestion" value="{{ r.suggestion or '' }}" placeholder="建议动作（写进提醒邮件）" style="margin-top:4px">
+              <button class="btn sm" type="submit" style="margin-top:4px">保存</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
 <div class="card" style="max-width:860px">
   <div class="card-head"><h2>{{ icon('folder', 17) }} 数据维护</h2></div>
   <div class="card-body">

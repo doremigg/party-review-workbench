@@ -34,6 +34,66 @@
 
 <div class="card">
   <div class="card-head">
+    <h2>{{ icon('check', 17) }} 内容核查汇总</h2>
+    <span class="cc-sum">
+      <span class="cc-chip green">是 {{ cc_total.ok }}</span>
+      <span class="cc-chip red">否 {{ cc_total.bad }}</span>
+      <span class="cc-chip amber">待确认 {{ cc_total.pend }}</span>
+      <span class="cc-chip gray">不涉及 {{ cc_total.na }}</span>
+    </span>
+  </div>
+  <div class="card-body tight table-wrap">
+    {% if cc %}
+    <table>
+      <thead>
+        <tr>
+          <th>支部</th>
+          <th class="center" style="width:80px">是</th>
+          <th class="center" style="width:80px">否</th>
+          <th class="center" style="width:90px">待确认</th>
+          <th class="center" style="width:80px">不涉及</th>
+          <th style="width:200px">不符合占比</th>
+          <th class="right" style="width:120px">操作</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in rows %}
+        {% set c = cc.get(r.branch.id) %}
+        {% if c %}
+        <tr>
+          <td><a class="row-link" href="{{ url_for('branch_detail', branch_id=r.branch.id, year=year) }}">{{ r.branch.name }}</a></td>
+          <td class="center num">{{ c.ok }}</td>
+          <td class="center num">{% if c.bad %}<span class="pill red">{{ c.bad }}</span>{% else %}0{% endif %}</td>
+          <td class="center num">{% if c.pend %}<span class="pill amber">{{ c.pend }}</span>{% else %}0{% endif %}</td>
+          <td class="center num">{{ c.na }}</td>
+          <td>
+            <div class="flex gap-8">
+              <div class="progress {{ 'red' if c.total and c.bad * 100 // c.total >= 30 else ('amber' if c.bad else '') }}" style="flex:1">
+                <i style="width: {{ (c.bad * 100 // c.total) if c.total else 0 }}%"></i>
+              </div>
+              <span class="small num nowrap">{{ c.bad }}/{{ c.total }}</span>
+            </div>
+          </td>
+          <td class="right nowrap">
+            <a class="btn sm" href="{{ url_for('branch_detail', branch_id=r.branch.id, year=year) }}">{{ icon('eye', 14) }} 逐条处理</a>
+          </td>
+        </tr>
+        {% endif %}
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <div class="empty">
+      <div class="e-icon">{{ icon('inbox', 30) }}</div>
+      <div class="e-title">还没有内容核查结果</div>
+      <div class="e-sub">支部挂接手册后，系统会按《自查对照表》逐条核查并在这里汇总</div>
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-head">
     <h2>{{ icon('users', 17) }} 支部核查一览</h2>
     <span class="hint">点支部名可看逐项自查表</span>
   </div>

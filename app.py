@@ -10,9 +10,10 @@ from urllib.parse import urlencode, quote
 from flask import (Flask, render_template, request, redirect, url_for,
                    flash, Response)
 
-from db import init_db, get_conn, UPLOAD_DIR, now_str
+from db import init_db, get_conn, UPLOAD_DIR, now_str, get_setting, set_setting
 import parser as docx_parser
 import checker
+import content_checker
 import emailer
 import viewmodel as vm
 
@@ -45,6 +46,7 @@ def inject_globals():
         "SELECT COUNT(*) c FROM alerts WHERE year=? AND resolved=0", (year,)).fetchone()['c']
     conn.close()
     return dict(year=year, nav_alerts=alerts, smtp_ready=emailer.smtp_ready(),
+                reviewer=get_setting('reviewer_name', '组织员') or '组织员',
                 today=datetime.date.today().isoformat(), year_url=year_url)
 
 
@@ -76,6 +78,12 @@ def overview():
     rules = conn.execute(
         "SELECT * FROM check_rules WHERE enabled=1 ORDER BY sort").fetchall()
     conn.close()
+    cc = content_checker.summary_by_branch(year)
+    cc_total = {'ok': 0, 'bad': 0, 'pend': 0, 'na': 0, 'total': 0, 'branches': 0}
+    for d in cc.values():
+        cc_total['branches'] += 1
+        for k in ('ok', 'bad', 'pend', 'na', 'total'):
+            cc_total[k] += d.get(k, 0)
     return render_template(
         'overview.html',
         kpi=vm.kpis(year),
@@ -83,6 +91,7 @@ def overview():
         heat=vm.month_heatmap(year),
         todo=vm.month_todo(year),
         rules=rules,
+        cc=cc, cc_total=cc_total,
     )
 
 
@@ -90,7 +99,9 @@ def overview():
 def recompute():
     year = current_year()
     res = checker.compute_all(year)
-    flash(f'已重新核查 {len(res)} 个已提交手册的支部（{year} 年度）', 'success')
+    ids = content_checker.compute_all(year)
+    flash(f'已重新核查 {len(res)} 个已提交手册的支部（{year} 年度），'
+          f'其中 {len(ids)} 个支部完成内容核查', 'success')
     return redirect(url_for('overview', year=year))
 
 
@@ -98,7 +109,8 @@ def recompute():
 @app.route('/branches')
 def branches():
     year = current_year()
-    return render_template('branches.html', rows=vm.branches_overview(year))
+    return render_template('branches.html', rows=vm.branches_overview(year),
+                           cc=content_checker.summary_by_branch(year))
 
 
 def _branch_form_values(form):
@@ -165,7 +177,8 @@ def branch_edit(branch_id):
 def branch_delete(branch_id):
     year = current_year()
     conn = get_conn()
-    for t in ('activities', 'self_checks', 'alerts', 'manual_files', 'emails', 'manual_sections'):
+    for t in ('activities', 'self_checks', 'alerts', 'manual_files', 'emails',
+              'manual_sections', 'content_checks'):
         conn.execute(f"DELETE FROM {t} WHERE branch_id=?", (branch_id,))
     conn.execute("DELETE FROM branches WHERE id=?", (branch_id,))
     conn.commit()
@@ -210,12 +223,13 @@ def branch_detail(branch_id):
 
     total = stats['total'] or 0
     manual = vm.manual_view(branch_id, year)
+    cc = vm.content_view(branch_id, year)
     return render_template(
         'branch.html', branch=branch, tab=tab, sub=sub, files=files, emails=emails,
         grid=vm.build_grid(branch_id, year), tasks=vm.task_rows(branch_id, year),
         overdue=vm.overdue_list(branch_id, year),
         groups=vm.activities_grouped(branch_id, year),
-        manual=manual,
+        manual=manual, cc=cc,
         stats=dict(total=total, passed=stats['passed'], overdue=stats['overdue'],
                    ongoing=stats['ongoing'],
                    rate=round(stats['passed'] / total * 100) if total else None,
@@ -226,8 +240,30 @@ def branch_detail(branch_id):
 def branch_recompute(branch_id):
     year = current_year()
     s = checker.compute_branch(branch_id, year)
-    flash(f'已重新核查：达标 {s["passed"]}/{s["total"]}，逾期 {s["overdue"]}', 'success')
+    c = content_checker.compute_branch(branch_id, year)
+    flash(f'已重新核查：数量达标 {s["passed"]}/{s["total"]}、逾期 {s["overdue"]}；'
+          f'内容核查 符合 {c["ok"]}、不符合 {c["bad"]}、待确认 {c["pend"]}', 'success')
     return redirect(url_for('branch_detail', branch_id=branch_id, year=year))
+
+
+@app.route('/content/judge', methods=['POST'])
+def content_judge():
+    """组织员人工改判（记录改判人与时间）。"""
+    year = request.form.get('year', type=int) or DEFAULT_YEAR
+    branch_id = request.form.get('branch_id', type=int)
+    rule_id = request.form.get('rule_id', type=int)
+    status = (request.form.get('status') or '').strip()
+    note = (request.form.get('note') or '').strip()
+    if branch_id is None or rule_id is None:
+        flash('参数不完整', 'error')
+        return _redirect_back('branch_detail', branch_id=branch_id or 1, year=year)
+    if status and status not in ('符合', '不符合', '不涉及'):
+        flash('改判结论只能是“是 / 否 / 不涉及”', 'error')
+        return _redirect_back('branch_detail', branch_id=branch_id, year=year)
+    reviewer = get_setting('reviewer_name', '组织员') or '组织员'
+    content_checker.judge(branch_id, year, rule_id, status, note, reviewer)
+    flash('已记录改判：%s（改判人 %s）' % (status or '清除人工改判', reviewer), 'success')
+    return _redirect_back('branch_detail', branch_id=branch_id, year=year)
 
 
 @app.route('/branch/<int:branch_id>/export.csv')
@@ -427,8 +463,10 @@ def attach_upload():
         conn.commit()
         conn.close()
         s = checker.compute_branch(branch_id, year)
+        c = content_checker.compute_branch(branch_id, year)
         flash(f'《{fname}》挂接成功：解析出活动 {n_acts} 条、党员 {n_mem} 名、手册章节 {n_sec} 项；'
-              f'核查 {s["total"]} 项，达标 {s["passed"]}，逾期 {s["overdue"]}', 'success')
+              f'数量核查 {s["total"]} 项，达标 {s["passed"]}，逾期 {s["overdue"]}；'
+              f'内容核查 符合 {c["ok"]}、不符合 {c["bad"]}、待确认 {c["pend"]}', 'success')
     except Exception as e:
         conn.execute(
             "INSERT INTO manual_files(branch_id, year, file_path, file_name, uploaded_at, "
@@ -458,10 +496,15 @@ def attach_delete(fid):
             checker.clear_branch(conn2, f['branch_id'], f['year'])
             conn2.execute("DELETE FROM manual_sections WHERE branch_id=? AND year=?",
                           (f['branch_id'], f['year']))
+            conn2.execute("DELETE FROM content_checks WHERE branch_id=? AND year=?",
+                          (f['branch_id'], f['year']))
+            conn2.execute("DELETE FROM alerts WHERE branch_id=? AND year=? AND rule_key LIKE 'content_%'",
+                          (f['branch_id'], f['year']))
             conn2.commit()
             conn2.close()
         else:
             checker.compute_branch(f['branch_id'], f['year'])
+            content_checker.compute_branch(f['branch_id'], f['year'])
         flash(f'已移除《{f["file_name"]}》', 'success')
         return redirect(url_for('branch_detail', branch_id=f['branch_id'], year=year, tab='files'))
     conn.close()
@@ -572,13 +615,86 @@ def settings():
             conn.close()
             checker.compute_all(year)
             flash('核查规则已更新，并已按新规则重算', 'success')
+        elif request.form.get('form') == 'reviewer':
+            name = (request.form.get('reviewer_name') or '').strip() or '组织员'
+            set_setting('reviewer_name', name)
+            flash(f'改判人已设置为：{name}', 'success')
         return redirect(url_for('settings', year=year))
 
     conn = get_conn()
     rules = conn.execute("SELECT * FROM check_rules ORDER BY sort").fetchall()
+    cc_rules = content_checker.load_rules(conn, only_enabled=False)
     conn.close()
     cfg = emailer.load_smtp_config()
-    return render_template('settings.html', rules=rules, cfg=cfg)
+    cc_loc = {'checks|': '动态核查（总览）'}
+    for key, title in vm.INFO_META:
+        cc_loc['info|' + key] = '党支部情况 / ' + title
+    for key, title in vm.ACT_META:
+        cc_loc['acts|' + key] = '党支部活动记录 / ' + title
+    for key, title in vm.SUMMARY_META:
+        cc_loc['summary|' + key] = '党支部工作情况汇总 / ' + title
+    return render_template('settings.html', rules=rules, cfg=cfg, cc_rules=cc_rules,
+                           cc_loc=cc_loc,
+                           reviewer_name=get_setting('reviewer_name', '组织员'))
+
+
+@app.route('/content_rules/toggle/<int:rid>', methods=['POST'])
+def content_rule_toggle(rid):
+    conn = get_conn()
+    conn.execute("UPDATE content_rules SET enabled=CASE WHEN enabled=1 THEN 0 ELSE 1 END WHERE id=?",
+                 (rid,))
+    conn.commit()
+    conn.close()
+    flash('已更新该条核查规则的启用状态', 'success')
+    return _redirect_back('settings', year=current_year())
+
+
+@app.route('/content_rules/edit/<int:rid>', methods=['POST'])
+def content_rule_edit(rid):
+    short = (request.form.get('short') or '').strip()
+    title = (request.form.get('title') or '').strip()
+    sug = (request.form.get('suggestion') or '').strip()
+    conn = get_conn()
+    row = conn.execute("SELECT * FROM content_rules WHERE id=?", (rid,)).fetchone()
+    if row:
+        conn.execute(
+            "UPDATE content_rules SET short=?, title=?, suggestion=? WHERE id=?",
+            (short or row['short'], title or row['title'], sug, rid))
+        conn.commit()
+        flash('已保存规则内容', 'success')
+    conn.close()
+    return _redirect_back('settings', year=current_year())
+
+
+@app.route('/content_rules/import', methods=['POST'])
+def content_rule_import():
+    """从《自查对照表》docx 更新 / 新增规则原文。"""
+    year = current_year()
+    file = request.files.get('file')
+    path = (request.form.get('file_path') or '').strip()
+    src = None
+    if file and file.filename:
+        if not file.filename.lower().endswith('.docx'):
+            flash('请上传 .docx 格式的对照表', 'error')
+            return redirect(url_for('settings', year=year))
+        src = os.path.join(UPLOAD_DIR, 'rules_' + datetime.datetime.now().strftime('%Y%m%d%H%M%S') +
+                           '_' + os.path.basename(file.filename))
+        file.save(src)
+    elif path and os.path.exists(path) and path.lower().endswith('.docx'):
+        src = path
+    if not src:
+        flash('请上传对照表 .docx，或填写有效的本机文件路径', 'error')
+        return redirect(url_for('settings', year=year))
+    try:
+        updated, added, err = content_checker.import_rules_from_docx(src)
+        if err:
+            flash('导入失败：' + err, 'error')
+        else:
+            content_checker.compute_all(year)
+            flash(f'对照表导入完成：更新 {updated} 条、新增 {added} 条，并已重算内容核查', 'success')
+    except Exception as e:
+        flash('导入失败：%s' % e, 'error')
+    return redirect(url_for('settings', year=year))
 
 
 @app.route('/settings/remove_demo', methods=['POST'])
@@ -587,7 +703,8 @@ def remove_demo():
     conn = get_conn()
     rows = conn.execute("SELECT id FROM branches WHERE code='SAMPLE'").fetchall()
     for r in rows:
-        for t in ('activities', 'self_checks', 'alerts', 'manual_files', 'emails', 'manual_sections'):
+        for t in ('activities', 'self_checks', 'alerts', 'manual_files', 'emails',
+                  'manual_sections', 'content_checks'):
             conn.execute(f"DELETE FROM {t} WHERE branch_id=?", (r['id'],))
         conn.execute("DELETE FROM branches WHERE id=?", (r['id'],))
     conn.commit()

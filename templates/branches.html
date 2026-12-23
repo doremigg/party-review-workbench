@@ -19,6 +19,7 @@
           <th class="center" style="width:70px">总人数</th>
           <th class="center" style="width:70px">手册</th>
           <th style="width:140px">达标率</th>
+          <th style="width:200px">内容核查</th>
           <th class="right" style="width:120px">操作</th>
         </tr>
       </thead>
@@ -49,6 +50,16 @@
               <div class="progress {{ 'red' if r.rate < 50 else ('amber' if r.rate < 80 else '') }}" style="flex:1"><i style="width:{{ r.rate }}%"></i></div>
               <span class="small num">{{ r.rate }}%</span>
             </div>
+            {% else %}<span class="muted small">未核查</span>{% endif %}
+          </td>
+          <td>
+            {% set c = cc.get(b.id) %}
+            {% if c %}
+            <a class="cc-mini" href="{{ url_for('branch_detail', branch_id=b.id, year=year) }}">
+              <span class="cc-chip green">是 {{ c.ok }}</span>
+              <span class="cc-chip red">否 {{ c.bad }}</span>
+              <span class="cc-chip amber">待确认 {{ c.pend }}</span>
+            </a>
             {% else %}<span class="muted small">未核查</span>{% endif %}
           </td>
           <td class="right nowrap">

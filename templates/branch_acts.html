@@ -1,11 +1,14 @@
 {# 标签页：党支部活动记录（手册第二部分 1~7 类） #}
 {% from "_subtabs.html" import subtabs, no_manual, manual_table %}
+{% from "_content.html" import content_card %}
 
 {% if not files %}
   {{ no_manual(branch, year) }}
 {% else %}
   {% set cur = (manual.acts | selectattr('key', 'equalto', sub) | list | first) or manual.acts[0] %}
   {{ subtabs(manual.acts, 'acts', cur.key, branch, year) }}
+  {{ content_card(cc['all'] | selectattr('tab', 'equalto', 'acts') | selectattr('sub_key', 'equalto', cur.key) | list,
+                  branch, year, cur.title) }}
 
   <div class="card">
     <div class="card-head">

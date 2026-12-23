@@ -2,6 +2,7 @@
 """数据库层：建表、迁移、种子数据、通用读写。"""
 import sqlite3
 import os
+import json
 from datetime import datetime
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -140,6 +141,38 @@ CREATE TABLE IF NOT EXISTS manual_sections (
   data TEXT,
   updated_at TEXT
 );
+CREATE TABLE IF NOT EXISTS content_rules (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  group_name TEXT,
+  tab TEXT,
+  sub_key TEXT,
+  short TEXT,
+  title TEXT,
+  auto_mode TEXT,
+  checker TEXT,
+  params TEXT,
+  suggestion TEXT,
+  order_no INTEGER,
+  enabled INTEGER DEFAULT 1,
+  source TEXT
+);
+CREATE TABLE IF NOT EXISTS content_checks (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  branch_id INTEGER,
+  year INTEGER,
+  rule_id INTEGER,
+  auto_status TEXT,
+  auto_detail TEXT,
+  manual_status TEXT,
+  note TEXT,
+  reviewer TEXT,
+  updated_at TEXT,
+  UNIQUE(branch_id, year, rule_id)
+);
+CREATE TABLE IF NOT EXISTS app_settings (
+  key TEXT PRIMARY KEY,
+  value TEXT
+);
 """
 
 # 规定动作规则（来自大红本手册频次要求；enabled 可在「系统设置」里关掉）
@@ -189,6 +222,63 @@ def migrate(conn):
         "CREATE TABLE IF NOT EXISTS manual_sections ("
         "id INTEGER PRIMARY KEY AUTOINCREMENT, branch_id INTEGER, year INTEGER, "
         "key TEXT, data TEXT, updated_at TEXT)")
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS content_rules ("
+        "id INTEGER PRIMARY KEY AUTOINCREMENT, group_name TEXT, tab TEXT, sub_key TEXT, "
+        "short TEXT, title TEXT, auto_mode TEXT, checker TEXT, params TEXT, suggestion TEXT, "
+        "order_no INTEGER, enabled INTEGER DEFAULT 1, source TEXT)")
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS content_checks ("
+        "id INTEGER PRIMARY KEY AUTOINCREMENT, branch_id INTEGER, year INTEGER, rule_id INTEGER, "
+        "auto_status TEXT, auto_detail TEXT, manual_status TEXT, note TEXT, reviewer TEXT, "
+        "updated_at TEXT, UNIQUE(branch_id, year, rule_id))")
+    conn.execute("CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT)")
+
+
+def get_setting(key, default=''):
+    conn = get_conn()
+    row = conn.execute("SELECT value FROM app_settings WHERE key=?", (key,)).fetchone()
+    conn.close()
+    return (row['value'] if row and row['value'] is not None else default)
+
+
+def set_setting(key, value):
+    conn = get_conn()
+    conn.execute(
+        "INSERT INTO app_settings(key, value) VALUES(?,?) "
+        "ON CONFLICT(key) DO UPDATE SET value=excluded.value", (key, str(value)))
+    conn.commit()
+    conn.close()
+
+
+def seed_content_rules(conn):
+    """内容核查规则库为空时，用《自查对照表》原文初始化。"""
+    if conn.execute("SELECT COUNT(*) c FROM content_rules").fetchone()['c']:
+        return 0
+    try:
+        from content_rules_seed import RULES, SOURCE
+    except ImportError:
+        return 0
+    for i, (group, tab, sub, short, title, mode, checker, params, sug) in enumerate(RULES, 1):
+        conn.execute(
+            "INSERT INTO content_rules(group_name,tab,sub_key,short,title,auto_mode,checker,"
+            "params,suggestion,order_no,enabled,source) VALUES(?,?,?,?,?,?,?,?,?,?,1,?)",
+            (group, tab, sub, short, title, mode, checker,
+             json.dumps(params or {}, ensure_ascii=False), sug, i, SOURCE))
+    return len(RULES)
+
+
+# 规则库升级补丁：只改判定方式，不动用户改过的要求原文 / 建议动作
+RULE_PATCHES = [
+    ('评定结果与优秀比例是否合规', 'semi', 'review_grades', {}),
+]
+
+
+def patch_content_rules(conn):
+    for short, mode, checker, params in RULE_PATCHES:
+        conn.execute(
+            "UPDATE content_rules SET auto_mode=?, checker=?, params=? WHERE short=?",
+            (mode, checker, json.dumps(params, ensure_ascii=False), short))
 
 
 def init_db():
@@ -215,6 +305,8 @@ def init_db():
             conn.execute("UPDATE check_rules SET note=? WHERE key=? AND (note IS NULL OR note='')",
                          (note, key))
 
+    seed_content_rules(conn)
+    patch_content_rules(conn)
     conn.commit()
     conn.close()
 

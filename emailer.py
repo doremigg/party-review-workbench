@@ -99,14 +99,23 @@ def build_branch_email(branch_id, year, today=None):
         "SELECT title FROM work_points WHERE year=? ORDER BY id DESC LIMIT 1", (year,)).fetchone()
     conn.close()
 
+    # 内容核查（对照《自查对照表》）未满足项
+    try:
+        import content_checker
+        content_bad = content_checker.failing_items(branch_id, year)
+        content_pend = content_checker.pending_count(branch_id, year)
+    except Exception:
+        content_bad, content_pend = [], 0
+
     name = (branch['secretary_name'] or '').strip() or '书记'
     subject = f"【党建提醒】{branch['name']} {year} 年度工作手册待补事项"
 
     lines = [f"{name}老师：", ""]
-    if overdue:
+    if overdue or content_bad:
         lines.append(f"您好！对照党委要求和《党支部工作手册》填写规范，截至 {today.isoformat()}，"
                      "贵支部还有以下事项需要补齐：")
         lines.append("")
+    if overdue:
         groups, order = {}, []
         for it in overdue:
             disp, advice, freq = _resolve_safe(it['rule_key'])
@@ -137,7 +146,25 @@ def build_branch_email(branch_id, year, today=None):
         lines.append("")
         lines.append("如相关活动已经开展、只是记录未及时填写，请直接补录即可；"
                      "如确因工作安排尚未开展，请说明原因并尽快安排。")
-    else:
+    if content_bad:
+        lines.append("")
+        lines.append("对照《2026年度党支部工作手册自查对照表》，以下内容要求尚未满足：")
+        lines.append("")
+        for i, it in enumerate(content_bad, 1):
+            lines.append(f"{i}. 【{it['group_name']}】{it['short']}")
+            if it.get('auto_detail'):
+                lines.append(f"    情况：{it['auto_detail']}")
+            req = (it.get('title') or '').replace('\n', ' ').strip()
+            if len(req) > 140:
+                req = req[:140] + '……'
+            if req:
+                lines.append(f"    要求：{req}")
+            if it.get('suggestion'):
+                lines.append(f"    建议：{it['suggestion']}")
+        lines.append("")
+    if content_pend:
+        lines.append(f"另有 {content_pend} 项内容核查正在由组织员人工核对，结论会另行反馈。")
+    if not overdue and not content_bad:
         lines.append(f"经核查，贵支部《党支部工作手册》截至 {today.isoformat()} "
                      "各项规定动作均已按期完成，感谢配合。")
 
@@ -160,6 +187,8 @@ def build_branch_email(branch_id, year, today=None):
         'body': "\n".join(lines),
         'item_count': len(overdue),
         'soon_count': len(soon),
+        'content_count': len(content_bad),
+        'content_pend': content_pend,
         'branch_name': branch['name'],
     }
 

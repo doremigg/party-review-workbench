@@ -19,6 +19,7 @@ import argparse
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import db
 import checker
+import content_checker
 import emailer
 import parser as docx_parser
 
@@ -63,7 +64,9 @@ def cmd_check(args):
             print("未找到支部：", args.branch)
             return
         s = checker.compute_branch(b['id'], year)
+        c = content_checker.compute_branch(b['id'], year)
         print(f"{b['name']}（{year}）：共 {s['total']} 项，达标 {s['passed']}，逾期 {s['overdue']}，告警 {s['alerts']}")
+        print(f"内容核查：符合 {c['ok']}，不符合 {c['bad']}，待确认 {c['pend']}，不涉及 {c['na']}")
         if s['overdue']:
             _print_overdue(b['id'], year)
     else:
@@ -71,6 +74,7 @@ def cmd_check(args):
         names = {r['id']: r['name'] for r in conn.execute("SELECT id, name FROM branches")}
         conn.close()
         res = checker.compute_all(year)
+        content_checker.compute_all(year)
         if not res:
             print("还没有支部提交手册，无可核查内容。")
         for s in res:
@@ -148,9 +152,11 @@ def cmd_attach(args):
     conn.commit()
     conn.close()
     s = checker.compute_branch(b['id'], year)
+    c = content_checker.compute_branch(b['id'], year)
     print(f"已挂接 {os.path.basename(path)} → {b['name']}（{year}）：解析活动 {len(res['activities'])} 条、"
           f"党员 {len(res['members'])} 名、手册章节 {len(sections)} 项；"
-          f"重算后达标 {s['passed']}/{s['total']}，逾期 {s['overdue']}")
+          f"重算后达标 {s['passed']}/{s['total']}，逾期 {s['overdue']}；"
+          f"内容核查 符合 {c['ok']}、不符合 {c['bad']}、待确认 {c['pend']}")
 
 
 def cmd_reset(args):

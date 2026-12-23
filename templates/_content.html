@@ -1,0 +1,101 @@
+{# 内容核查（对照《自查对照表》）组件 #}
+{% from "_icons.html" import icon %}
+
+{% macro cc_stats(items) %}
+{% set ns = namespace(ok=0, bad=0, pend=0, na=0) %}
+{% for it in items %}
+  {% if it.key == 'ok' %}{% set ns.ok = ns.ok + 1 %}
+  {% elif it.key == 'bad' %}{% set ns.bad = ns.bad + 1 %}
+  {% elif it.key == 'na' %}{% set ns.na = ns.na + 1 %}
+  {% else %}{% set ns.pend = ns.pend + 1 %}{% endif %}
+{% endfor %}
+<span class="cc-sum">
+  <span class="cc-chip green">是 {{ ns.ok }}</span>
+  <span class="cc-chip red">否 {{ ns.bad }}</span>
+  <span class="cc-chip amber">待确认 {{ ns.pend }}</span>
+  <span class="cc-chip gray">不涉及 {{ ns.na }}</span>
+</span>
+{% endmacro %}
+
+{% macro cc_item(it, branch, year, show_group=False) %}
+<div class="cc-item {{ it.cls }}">
+  <div class="cc-top">
+    <span class="pill {{ it.cls }}">{{ it.label }}</span>
+    {% if show_group %}<span class="cc-group">{{ it.group_name }}</span>{% endif %}
+    <span class="cc-short">{{ it.short }}</span>
+    <span class="cc-mode">{{ it.mode }}</span>
+  </div>
+  <div class="cc-detail">{{ it.detail }}</div>
+  <details class="cc-req">
+    <summary>对照表要求原文</summary>
+    <div class="cc-req-text">{{ it.title }}</div>
+    {% if it.suggestion %}<div class="cc-sug">建议动作：{{ it.suggestion }}</div>{% endif %}
+  </details>
+  {% if it.judged %}
+  <div class="cc-judged">已由 <b>{{ it.reviewer or '组织员' }}</b> 于 {{ it.updated_at }} 改判为「{{ it.label }}」{% if it.note %}，备注：{{ it.note }}{% endif %}</div>
+  {% endif %}
+  <form class="cc-judge" method="post" action="{{ url_for('content_judge') }}">
+    <input type="hidden" name="branch_id" value="{{ branch.id }}">
+    <input type="hidden" name="year" value="{{ year }}">
+    <input type="hidden" name="rule_id" value="{{ it.rule_id }}">
+    <input type="hidden" name="next" value="{{ request.full_path }}">
+    <select name="status">
+      <option value="">{% if it.judged %}清除人工改判{% else %}— 选择改判结论 —{% endif %}</option>
+      <option value="符合">是（符合）</option>
+      <option value="不符合">否（不符合）</option>
+      <option value="不涉及">不涉及</option>
+    </select>
+    <input type="text" name="note" value="{{ it.note or '' }}" placeholder="改判说明（可不填）">
+    <button class="btn sm" type="submit">保存改判</button>
+  </form>
+</div>
+{% endmacro %}
+
+{# 某个标签页 / 子标签顶部的核查卡片 #}
+{% macro content_card(items, branch, year, title, empty_text='本部分没有需要核查的条目') %}
+<div class="card cc-card">
+  <div class="card-head">
+    <h2>{{ icon('check', 17) }} 内容核查 · {{ title }}</h2>
+    {{ cc_stats(items) }}
+  </div>
+  <div class="card-body">
+    <div class="cc-note">依据《2026年度党支部工作手册自查对照表》逐条核查。系统给出依据，最终结论由组织员确认；
+      改判会记录<b>改判人与时间</b>，结论为“否”的条目自动进入告警中心并写入提醒邮件。</div>
+    {% if items %}
+    <div class="cc-items">
+      {% for it in items %}{{ cc_item(it, branch, year, show_group=True) }}{% endfor %}
+    </div>
+    {% else %}
+    <div class="muted">{{ empty_text }}</div>
+    {% endif %}
+  </div>
+</div>
+{% endmacro %}
+
+{# 动态核查页里的内容核查总览：按 16 个重点检查项目分组 #}
+{% macro content_overview(cc, branch, year) %}
+<div class="card cc-card">
+  <div class="card-head">
+    <h2>{{ icon('check', 17) }} 内容核查总览（对照表 16 个重点检查项目）</h2>
+    {{ cc_stats(cc['all']) }}
+  </div>
+  <div class="card-body">
+    <div class="cc-note">依据《2026年度党支部工作手册自查对照表》逐条核查；支部不需自查，以系统核查 + 组织员确认为准。
+      点击“去处理”可跳到该条目所属的手册标签页。</div>
+    {% for g in cc.groups %}
+    <div class="cc-groupbox">
+      <div class="cc-ghead">
+        <span class="cc-gname">{{ loop.index }}. {{ g.group_name }}</span>
+        <span class="cc-gstat">是 {{ g.ok }} · 否 {{ g.bad }} · 待确认 {{ g.pend }} · 不涉及 {{ g.na }}</span>
+        {% if g.tab != 'checks' %}
+        <a class="link small" href="{{ url_for('branch_detail', branch_id=branch.id, year=year, tab=g.tab, sub=g.sub_key) }}">去处理 →</a>
+        {% endif %}
+      </div>
+      <div class="cc-items">
+        {% for it in g['items'] %}{{ cc_item(it, branch, year) }}{% endfor %}
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+{% endmacro %}

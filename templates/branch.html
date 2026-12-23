@@ -48,6 +48,14 @@
       <div class="s-val num">{{ stats.acts }}</div>
       <div class="s-lab">活动记录</div>
     </div>
+    <div class="stat red">
+      <div class="s-val num">{{ cc.stats.bad }}</div>
+      <div class="s-lab">内容不符</div>
+    </div>
+    <div class="stat">
+      <div class="s-val num">{{ cc.stats.pend }}</div>
+      <div class="s-lab">待确认</div>
+    </div>
   </div>
 </div>
 
@@ -83,6 +91,9 @@
     </div>
   </div></div>
   {% else %}
+  {% from "_content.html" import content_overview %}
+  {{ content_overview(cc, branch, year) }}
+
   <div class="card">
     <div class="card-head">
       <h2>{{ icon('grid', 17) }} 规定动作 × 月份</h2>
