@@ -146,7 +146,8 @@
               <button class="btn sm {{ 'primary' if r.enabled else '' }}" type="submit">{{ '开' if r.enabled else '关' }}</button>
             </form>
           </td>
-          <td class="small"><b>{{ r.group_name }}</b><div class="muted">{{ cc_loc.get(r.tab ~ '|' ~ r.sub_key, r.tab) }}</div></td>
+          {% set loc = cc_loc.get(r.tab ~ '|' ~ r.sub_key, r.tab).split(' / ') %}
+          <td class="small"><b>{{ r.group_name }}</b><div class="muted">{{ loc[0] }}{% if loc|length > 1 %}<br>{{ loc[1] }}{% endif %}</div></td>
           <td class="small"><b>{{ r.short }}</b></td>
           <td class="small">{{ {'auto':'自动','semi':'半自动','manual':'人工'}.get(r.auto_mode, r.auto_mode) }}</td>
           <td>
